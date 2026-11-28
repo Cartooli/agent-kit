@@ -1,4 +1,4 @@
-<!-- agent-kit shipping section v4. Paste into the repo's AGENTS.md (and point CLAUDE.md at it).
+<!-- agent-kit shipping section v5. Paste into the repo's AGENTS.md (and point CLAUDE.md at it).
      Cloud sessions don't load the kit plugin, so these rules have to live in the repo. -->
 ## Shipping (how a change gets to production)
 
@@ -16,6 +16,8 @@ The path is: branch → draft PR → CI green and merge-gate clear → squash-me
 - Anything the owner must do before merge goes under `## Needed from the owner`, one `- [ ]` box per item
   (a decision, an env var, a setting). merge-gate stays red until every box is ticked or the section says `None`.
   Never write a "HOLD" note instead. Post-merge steps go under `## After merge`.
+- Owner WIP limit: if the `owner-wip` check warns that more than 5 owner steps are waiting, say so in the first line of
+  any PR that adds another, and prefer work that needs none. Give an owner step that stays dark on purpose an end date: `(expires YYYY-MM-DD)`.
 - Don't name the owner. No real names, emails, phones or handles in code, fixtures, commits or PRs; use fake test accounts.
 
 **CI**

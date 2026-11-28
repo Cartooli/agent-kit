@@ -46,6 +46,15 @@
 - `repo-snippet/SHIPPING.md` is the standard shipping section for a repo's `AGENTS.md`. Cloud sessions don't load the kit plugin, so the rules they need must be in the repo itself.
 - `repo-snippet/HANDOFF.md` and `repo-snippet/.handoff/TEMPLATE.md` are the handoff files. Each branch keeps its own `.handoff/<branch>.md` (DONE / OPEN / NEXT / DECIDED + WHY / DON'T), so parallel PRs never conflict on it. The root `HANDOFF.md` keeps only the decisions and dead ends that outlive a branch. Both cap at 60 lines. When a branch finishes, its DON'T lines move to the root file; a root line that bites again (or overflows the cap) becomes an `AGENTS.md` rule in a draft PR. That's the ratchet, applied to handoffs. Tests: `tests/test_handoff.sh`.
 
+## Owner WIP warning (too much waiting owner work)
+`actions/owner-wip/` warns when a repo has more than 5 owner steps waiting, and flags any step older than 30 days. A waiting step is an open item under `## Needed from the owner` in a PR merged in the last 60 days, or an open PR held with `hold` or a `gate:*` label. Ticked boxes, "None", pre-merge steps the merge settled ("review and merge", "check the preview"), lines that ask for nothing, steps a later PR reverted or replaced, steps in a repo a PR title marks as paused, steps past their own end date and steps that say they are dark on purpose are set aside. These are the waiting-step rules of the portfolio's dark-work inventory, ported so one repo can run them on its own; on the inventory's last full run (135 repos) the two counts matched in every repo once code flags were left out. It reads only PRs: env flags found in code, and names that have since left the code, aren't checked, so the number is a floor.
+
+**Warning only.** It prints a `::warning` annotation and a job summary listing the steps, and exits 0 on every path, errors and a missing token included. The caller also sets `continue-on-error`. Don't make `owner-wip` a required check.
+
+**Add it to a repo:** copy `repo-snippet/.github/workflows/owner-wip.yml` to `.github/workflows/`, replace `OWNER`, and pin `REF` to an agent-kit commit SHA. It runs when a PR opens and every Monday, needs only `pull-requests: read`, and no secret. Inputs: `limit` (default 5), `expiry-days` (default 30), `window-days` (default 60). Outputs: `waiting`, `overdue`, `over`.
+
+**To clear a step:** tick its box in the merged PR once it is done. Write an end date on any owner step that stays dark on purpose: `(expires YYYY-MM-DD)`. Tests: `tests/test_owner_wip.sh`.
+
 ## Live check after production deploys (auto-revert)
 **Add it to a repo (one workflow file plus one config file, no secret):**
 1. Copy `repo-snippet/.github/workflows/live-check.yml` to the repo's `.github/workflows/`, replace `OWNER`, and pin `REF` to an agent-kit commit SHA.

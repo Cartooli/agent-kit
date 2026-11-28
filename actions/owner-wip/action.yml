@@ -1,0 +1,33 @@
+name: owner-wip
+description: >-
+  Warns when a repo has more than `limit` owner steps waiting (open items under
+  "Needed from the owner" in merged PRs, plus held or gated open PRs), and flags steps older
+  than `expiry-days`. Warning only: it never fails the job. Logic in wip.mjs, tested by
+  tests/test_owner_wip.sh. No AI, no third-party packages.
+inputs:
+  limit:
+    description: Waiting owner steps allowed before the warning.
+    required: false
+    default: '5'
+  expiry-days:
+    description: A waiting step older than this many days is flagged.
+    required: false
+    default: '30'
+  window-days:
+    description: How far back to read merged PRs.
+    required: false
+    default: '60'
+  github-token:
+    description: Token with pull-requests:read on the calling repo.
+    required: false
+    default: ${{ github.token }}
+outputs:
+  waiting:
+    description: Number of waiting owner steps.
+  overdue:
+    description: Number of waiting owner steps past expiry-days.
+  over:
+    description: "'true' when waiting is above limit."
+runs:
+  using: node24
+  main: main.mjs
