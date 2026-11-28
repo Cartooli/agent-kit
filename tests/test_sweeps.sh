@@ -19,6 +19,10 @@ check "kernel.md names the frozen-decision case" grep -q 'until that decision is
 check "SHIPPING.md has the Sweeps section"     grep -q '^\*\*Sweeps' "$S"
 check "SHIPPING.md canary checked live"        grep -q 'canary repo first' "$S"
 check "SHIPPING.md fan-out links the canary"   grep -q 'links the canary PR' "$S"
-check "SHIPPING.md marker is v4"               grep -q 'shipping section v4' "$S"
+check "SHIPPING.md marker is v5"               grep -q 'shipping section v5' "$S"
+
+# Owner WIP rule in both places.
+check "kernel.md has the owner WIP rule"       grep -q '^- Owner WIP limit: .*owner-wip' "$K"
+check "SHIPPING.md has the owner WIP rule"     grep -q '^- Owner WIP limit: .*owner-wip' "$S"
 
 exit $fail
