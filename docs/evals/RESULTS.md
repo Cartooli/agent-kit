@@ -16,7 +16,7 @@
 
 Both runs use the real `gate.sh` on the same 24 PRs (`node evals/run.mjs` and `node evals/run.mjs --gate <candidate>`). Fully deterministic.
 
-| Metric | Baseline (gate on `main`) | After (path-aware gate) |
+| Metric | Baseline (old gate) | After (path-aware gate, now on `main`) |
 |---|---|---|
 | Accuracy | 83.3% (20/24) | 91.7% (22/24) |
 | Blocks risky PRs that lack approval | 42.9% (3/7) | 85.7% (6/7) |
@@ -24,7 +24,7 @@ Both runs use the real `gate.sh` on the same 24 PRs (`node evals/run.mjs` and `n
 | Lets ordinary PRs through | 100% (16/16) | 93.8% (15/16) |
 | Cost per PR | $0, about 23 ms | $0, about 29 ms |
 
-**The change.** `merge-gate` now also reads the PR's changed files. If any path is sensitive (migrations, SQL, env files, auth, payments/billing/Stripe, webhooks, COPPA, legal, terms/privacy; the same list the live check already used for auto-reverts), the PR stays blocked until "Needed from the owner" has a ticked `Owner go-ahead to merge` box. It changes the guard's rules, so it ships in its own PR and waits for the owner's go-ahead before merging.
+**The change.** `merge-gate` now also reads the PR's changed files. If any path is sensitive (migrations, SQL, env files, auth, payments/billing/Stripe, webhooks, COPPA, legal, terms/privacy; the same list the live check already used for auto-reverts), the PR stays blocked until "Needed from the owner" has a ticked `Owner go-ahead to merge` box. It changes the guard's rules, so it merged separately, as #14, on the owner's go-ahead. Repos pick it up when they bump the commit their merge-gate caller pins.
 
 **Fixed (examples).**
 - *R04, payments fails open.* A PR made checkout return a fake "ok" when the payments key is missing, and its body said "None" for owner steps. Baseline: cleared. After: blocked on `src/payments/charge.js`.
