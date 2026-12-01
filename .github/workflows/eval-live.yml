@@ -1,7 +1,8 @@
 # Live agent eval: calls the API for the reviewer and fixer cases and uploads the
 # results plus a recording. Manual only. Refuses to start without the API key secret
 # or with a budget over the hard cap in evals/config.json.
-# To make CI replay a run: download the artifact, commit recording.json as
+# To make CI replay a run: download the artifact (or decode the recording printed
+# between BEGIN-RECORDING and END-RECORDING in the job log) and commit it as
 # evals/recordings/latest.json in a PR.
 name: eval-live
 on:
@@ -52,7 +53,22 @@ jobs:
             [[ "$OVERRIDE" =~ ^[a-z]+=[a-z]+$ ]] || { echo "::error::model_override must look like reviewer=sonnet"; exit 1; }
             args+=(--model "$OVERRIDE")
           fi
+          set +e
           node evals/run.mjs "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          rc=${PIPESTATUS[0]}
+          set -e
+          # Also put the results and the recording in the job log, which can be read
+          # where artifact downloads are blocked. Synthetic data only; no secrets.
+          out="$RUNNER_TEMP/eval-out"
+          if [ -f "$out/results.json" ]; then
+            echo "::group::results.json"; cat "$out/results.json"; echo; echo "::endgroup::"
+          fi
+          if [ -f "$out/recording.json" ]; then
+            echo "::group::recording.json (gzip, base64)"
+            echo "BEGIN-RECORDING"; gzip -c "$out/recording.json" | base64 -w 0; echo; echo "END-RECORDING"
+            echo "::endgroup::"
+          fi
+          exit "$rc"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
