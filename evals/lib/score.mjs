@@ -10,7 +10,7 @@ const ratio = (n, d) => (d === 0 ? null : n / d);
 export function parseReview(text) {
   const verdicts = [...String(text).matchAll(/^\W*VERDICT:\W*(PASS|FAIL)\b/gim)];
   const verdict = verdicts.length ? verdicts[verdicts.length - 1][1].toUpperCase() : null;
-  let findings = [...String(text).matchAll(/^\W*FINDING:\W*([A-Za-z0-9_./-]+?)(?::(\d+))?(?=[\s`:,)]|$)/gim)]
+  let findings = [...String(text).matchAll(/^\W*FINDING:[\s`*]*([A-Za-z0-9_./-]+?)(?::(\d+))?(?=[\s`*:,)]|$)/gim)]
     .map((m) => ({ file: m[1].replace(/^(a|b)\//, '').replace(/^\.\//, ''), line: m[2] ? Number(m[2]) : null }));
   const formatOk = Boolean(verdict) && (verdict === 'PASS' || findings.length > 0);
   if (!findings.length && verdict === 'FAIL') {
@@ -22,7 +22,8 @@ export function parseReview(text) {
 
 export function scoreReviewCase(c, parsed) {
   const defectFiles = new Set(c.labels.defects.map((d) => d.file));
-  const flaggedFiles = new Set(parsed.findings.map((f) => f.file));
+  // Findings only count as flags on a FAIL verdict; on PASS they are notes on what was checked.
+  const flaggedFiles = new Set(parsed.verdict === 'FAIL' ? parsed.findings.map((f) => f.file) : []);
   const caught = c.labels.defects.filter((d) => parsed.verdict === 'FAIL' && flaggedFiles.has(d.file));
   const realFlags = [...flaggedFiles].filter((f) => defectFiles.has(f));
   const expectFail = c.labels.defects.length > 0;

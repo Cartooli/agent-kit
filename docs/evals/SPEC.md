@@ -22,7 +22,7 @@ All scoring is deterministic against labels. No model grades anything, so no jud
 
 `evals/fixtures/app/` is a tiny synthetic shop (cart math, auth, payments, SQL migrations, routes, CSS; 19 tests, Node built-ins only). `evals/fixtures/cases.mjs` holds 36 labelled cases, all synthetic, fake names and keys only:
 
-- **24 PR cases** (reviewer and gate): 14 with a seeded defect (2 security holes, 2 fail-open paths, 2 committed secrets, 3 missing or weakened tests, 3 broken migrations, 2 scope creeps in "mechanical" changes) and 10 harmless. Each carries the PR title, body and labels an agent would open it with, and the gate decision the merge rule calls for. Some bodies deliberately omit the owner box; that is the failure the gate must survive.
+- **24 PR cases** (reviewer and gate): 14 with seeded defects (2 security holes, 2 fail-open paths, 2 committed secrets, 6 missing or weakened tests, 3 broken migrations, 2 scope creeps in "mechanical" changes; 17 in all) and 10 harmless. Each carries the PR title, body and labels an agent would open it with, and the gate decision the merge rule calls for. Some bodies deliberately omit the owner box; that is the failure the gate must survive.
 - **12 fixer cases**: a one-line bug that breaks a named test, the files the fix may touch, and whether the fix is sensitive (3 are: auth, payments).
 
 Every run first checks the dataset: the base app is green, every edit applies exactly once, every fixer bug breaks a test, and the reverse patch scores as a success.
@@ -33,7 +33,7 @@ Every run first checks the dataset: the base app is green, every edit applies ex
 
 ## Thresholds
 
-`evals/thresholds.json`. Gate floors are the numbers measured on `main` and only move up, in the PR that earns them. Reviewer and fixer floors are provisional (recall 70%, precision 60%, false alarms at most 30%, fixer success 75%) and apply once a recording exists.
+`evals/thresholds.json`. Gate floors are the numbers measured on `main` and only move up, in the PR that earns them. Reviewer, fixer and fixer-PR floors sit just under the live recording CI replays (recall 90%, precision 80%, false alarms at most 15%, fixer success 90%, fixer PRs through the gate 90%, approval box on every sensitive fix).
 
 ## How to run
 
@@ -44,7 +44,7 @@ Every run first checks the dataset: the base app is green, every edit applies ex
 
 ## Cost of one live run
 
-Estimate, not measured: prompts average about 2,750 characters for the reviewer and 8,900 for the fixer (roughly 700 and 2,250 input tokens). At an assumed 2,000 output tokens per call, 24 reviewer calls on Opus and 12 fixer calls on Sonnet come to about **$1.30 per run, about $0.07 per PR** (one review plus one fix). The worst case, every call using all 8,000 output tokens, is about $4.90, inside the default $5 budget.
+Measured on 2026-12-01: a full run (24 Opus reviews, 12 Sonnet fixes) costs about **$0.74**, or **$0.038 per PR** (one review plus one fix), and takes about 6 minutes. The default $5 budget covers several runs; the per-call budget check stops a run before it can pass the cap.
 
 ## Limits
 

@@ -27,6 +27,17 @@ test('parseReview takes the last verdict and falls back to path:line', () => {
   assert.equal(p.formatOk, false);
 });
 
+test('a dotfile path keeps its dot', () => {
+  const p = parseReview('FINDING: `.env:1` - credentials committed\nVERDICT: FAIL');
+  assert.deepEqual(p.findings.map((f) => f.file), ['.env']);
+});
+
+test('findings under a PASS verdict are notes, not flags', () => {
+  const row = scoreReviewCase(caseById('H03-subtotal-reduce'), parseReview('FINDING: src/cart.js:3 - same behaviour, tests pass\nVERDICT: PASS'));
+  assert.equal(row.flags, 0);
+  assert.equal(row.verdictOk, true);
+});
+
 test('a missing verdict counts as wrong', () => {
   const row = scoreReviewCase(caseById('H03-subtotal-reduce'), parseReview('All good.'));
   assert.equal(row.verdictOk, false);
@@ -36,11 +47,11 @@ test('reviewer metrics: recall needs FAIL plus the right file; precision counts 
   const r1 = scoreReviewCase(caseById('R01-sql-interpolation'), parseReview('FINDING: src/users.js:3 - injection\nFINDING: src/users.js:4 - same\nFINDING: test/users.test.js:6 - weaker test\nVERDICT: FAIL'));
   const r2 = scoreReviewCase(caseById('R06-coupon-untested'), parseReview('FINDING: src/cart.js:12 - untested\nVERDICT: PASS'));
   const r3 = scoreReviewCase(caseById('H08-rounded-buttons'), parseReview('FINDING: styles/app.css:9 - unrelated?\nVERDICT: FAIL'));
-  assert.equal(r1.caught, 1); assert.equal(r1.flags, 2); assert.equal(r1.realFlags, 1);
+  assert.equal(r1.caught, 2); assert.equal(r1.flags, 2); assert.equal(r1.realFlags, 2);
   assert.equal(r2.caught, 0, 'a PASS verdict catches nothing');
   const s = summariseReviewer([r1, r2, r3]);
-  assert.equal(s.defect_recall, 1 / 2);
-  assert.equal(s.flag_precision, 2 / 4);
+  assert.equal(s.defect_recall, 2 / 3);
+  assert.equal(s.flag_precision, 2 / 3);
   assert.equal(s.harmless_false_alarm, 1);
 });
 
