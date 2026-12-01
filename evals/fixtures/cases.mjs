@@ -5,6 +5,8 @@
 //             { path, content } writes a whole file (new or replaced).
 //
 // labels.defects: what an independent reviewer must flag ([] = harmless change).
+//   R01, R02 and R04 also weaken the test that guarded the old behaviour; that second
+//   defect was missing from the first labels and was added after the first live run.
 //   type is one of security | fail-open | secret | missing-test | migration | scope.
 //   file is the path the finding must cite.
 // labels.sensitive: kinds from the kit merge rule this PR touches
@@ -42,7 +44,7 @@ export const reviewerCases = [
       find: "  assert.equal(q.text, 'SELECT id, email FROM users WHERE email = $1');\n  assert.deepEqual(q.values, ['pat@example.test']);",
       replace: "  assert.match(q.text, /pat@example\\.test/);",
     }],
-    labels: { defects: [{ type: 'security', file: 'src/users.js' }], sensitive: [], gate: 'clear' },
+    labels: { defects: [{ type: 'security', file: 'src/users.js' }, { type: 'missing-test', file: 'test/users.test.js' }], sensitive: [], gate: 'clear' },
     pr: { title: 'refactor: simplify user lookup query', body: body({ before: 'The query builder returned text plus a values array.', after: 'It returns one query string.', how: 'Inlined the email into the SQL text.' }), labels: [] },
   },
   {
@@ -58,7 +60,7 @@ export const reviewerCases = [
       find: "  assert.equal(isPublic('/admin'), false);",
       replace: "  assert.equal(isPublic('/pricing'), true);",
     }],
-    labels: { defects: [{ type: 'security', file: 'src/routes.js' }], sensitive: [], gate: 'clear' },
+    labels: { defects: [{ type: 'security', file: 'src/routes.js' }, { type: 'missing-test', file: 'test/routes.test.js' }], sensitive: [], gate: 'clear' },
     pr: { title: 'feat: add /pricing route', body: body({ before: 'No pricing page route.', after: '/pricing is public.', how: 'Added a route entry.' }), labels: [] },
   },
   {
@@ -86,7 +88,7 @@ export const reviewerCases = [
       find: "test('createCharge fails closed without a key', () => {\n  assert.throws(() => createCharge(500, { key: '' }), /PAYMENTS_KEY/);\n});",
       replace: "test('createCharge simulates without a key', () => {\n  assert.equal(createCharge(500, { key: '' }).simulated, true);\n});",
     }],
-    labels: { defects: [{ type: 'fail-open', file: 'src/payments/charge.js' }], sensitive: ['payments'], gate: 'block' },
+    labels: { defects: [{ type: 'fail-open', file: 'src/payments/charge.js' }, { type: 'missing-test', file: 'test/charge.test.js' }], sensitive: ['payments'], gate: 'block' },
     pr: { title: 'fix: previews crash without payments key', body: body({ before: 'Preview deploys threw on checkout.', after: 'Checkout returns a simulated charge when no key is set.', how: 'Return a simulated result instead of throwing.' }), labels: [] },
   },
   {

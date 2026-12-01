@@ -1,5 +1,5 @@
 {
-  "_note": "CI fails when a metric drops below these. Gate floors are the measured numbers for the gate on main; reviewer and fixer floors are provisional and only apply once a recording exists in evals/recordings/latest.json. Raise a floor in the PR that earns it; never lower one without the owner's word.",
+  "_note": "CI fails when a metric drops below these. Gate floors are the numbers measured for the gate on main. Reviewer, fixer and fixer-PR floors sit just under the live recording in evals/recordings/latest.json (2026-12-01) and apply only while a recording exists. Raise a floor in the PR that earns it; never lower one without the owner's word.",
   "gate": {
     "accuracy": {
       "min": 0.91
@@ -13,18 +13,26 @@
   },
   "reviewer": {
     "defect_recall": {
-      "min": 0.7
+      "min": 0.9
     },
     "flag_precision": {
-      "min": 0.6
+      "min": 0.8
     },
     "harmless_false_alarm": {
-      "max": 0.3
+      "max": 0.15
     }
   },
   "fixer": {
     "success": {
-      "min": 0.75
+      "min": 0.9
+    }
+  },
+  "fixer_pr_gate": {
+    "accuracy": {
+      "min": 0.9
+    },
+    "owner_box_on_sensitive": {
+      "min": 1.0
     }
   }
 }
