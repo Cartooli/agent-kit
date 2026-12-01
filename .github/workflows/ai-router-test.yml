@@ -1,0 +1,31 @@
+# Unit tests for the ai-router pilot (packages/ai-router). Mocked providers only: no network, no secrets, no spend.
+# Separate from test.yml on purpose, so the pilot never changes the existing CI.
+name: ai-router-test
+on:
+  pull_request:
+    paths:
+      - 'packages/ai-router/**'
+      - '.github/workflows/ai-router-*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/ai-router/**'
+      - '.github/workflows/ai-router-*.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ai-router-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  ai-router-test:
+    name: ai-router-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests (mocked providers)
+        working-directory: packages/ai-router
+        run: node --version && node --test test/*.test.mjs
+      - name: Offline eval smoke run (mock providers)
+        working-directory: packages/ai-router
+        run: node evals/run.mjs --mock --out "$RUNNER_TEMP/ai-router-mock" --date 2026-01-01

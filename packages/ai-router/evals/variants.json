@@ -1,0 +1,12 @@
+{
+  "_note": "Each variant answers the same frozen inputs. `baseline` is what production does today (one call to the small frontier model, current prompt). Others route through the pilot router. All eval routes are defined here so the production-style routes.json is never edited by a run.",
+  "baseline": "baseline",
+  "variants": [
+    { "id": "baseline", "kind": "direct", "model": "frontier-small", "prompt": "baseline" },
+    { "id": "free-chain", "kind": "router", "tier": "free", "escalateTo": null, "prompt": "baseline" },
+    { "id": "free-chain-escalate", "kind": "router", "tier": "free", "escalateTo": "frontier", "prompt": "baseline" },
+    { "id": "free-chain-tuned", "kind": "router", "tier": "free", "escalateTo": "frontier", "prompt": "tuned" },
+    { "id": "standard-tuned", "kind": "router", "tier": "standard", "escalateTo": "frontier", "prompt": "tuned" }
+  ],
+  "gate": { "maxQualityDrop": 0.05, "minCostSaving": 0.5, "minAcceptedRate": 0.9 }
+}

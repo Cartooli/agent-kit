@@ -1,0 +1,107 @@
+# AI router pilot: offline parallel eval. Weekdays plus manual.
+# Runs the frozen canary inputs (packages/ai-router/evals) against the baseline and the router variants,
+# scores them, and uploads dated results as an artifact. It touches no production traffic, commits nothing,
+# and skips cleanly (green) when no provider secrets exist.
+#
+# Secret NAMES it looks for (none are created by this workflow; add the ones you want to test):
+#   AI_ROUTER_CF_ACCOUNT_ID + AI_ROUTER_CF_API_TOKEN   Cloudflare Workers AI (free tier)
+#   AI_ROUTER_GROQ_API_KEY                              Groq (free tier)
+#   AI_ROUTER_OPENROUTER_API_KEY                        OpenRouter free models
+#   AI_ROUTER_GEMINI_API_KEY                            Gemini (free tier)
+#   AI_ROUTER_FRONTIER_API_KEY                          the baseline + judge model (paid; this is the only secret that can spend)
+#   AI_ROUTER_BEDROCK_API_KEY + AI_ROUTER_BEDROCK_BASE_URL   optional; Bedrock stays off until its model id is set
+# Optional repo variables: AI_ROUTER_DAILY_BUDGET_USD (default 1, hard cap 5 in code),
+#   AI_ROUTER_FRONTIER_BASE_URL (default Anthropic's OpenAI-compatible endpoint), AI_ROUTER_PILOT_START (YYYY-MM-DD).
+name: ai-router-shadow-eval
+on:
+  schedule:
+    - cron: '17 11 * * 1-5'   # weekdays 11:17 UTC (6:17 AM ET)
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Number of canary inputs to run (1-20)
+        required: false
+        default: '20'
+permissions:
+  contents: read
+  actions: read   # read prior runs' artifacts for the 7/14/21/28-day comparison
+concurrency:
+  group: ai-router-shadow-eval
+  cancel-in-progress: false
+jobs:
+  eval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      AI_ROUTER_CF_ACCOUNT_ID: ${{ secrets.AI_ROUTER_CF_ACCOUNT_ID }}
+      AI_ROUTER_CF_API_TOKEN: ${{ secrets.AI_ROUTER_CF_API_TOKEN }}
+      AI_ROUTER_GROQ_API_KEY: ${{ secrets.AI_ROUTER_GROQ_API_KEY }}
+      AI_ROUTER_OPENROUTER_API_KEY: ${{ secrets.AI_ROUTER_OPENROUTER_API_KEY }}
+      AI_ROUTER_GEMINI_API_KEY: ${{ secrets.AI_ROUTER_GEMINI_API_KEY }}
+      AI_ROUTER_FRONTIER_API_KEY: ${{ secrets.AI_ROUTER_FRONTIER_API_KEY }}
+      AI_ROUTER_BEDROCK_API_KEY: ${{ secrets.AI_ROUTER_BEDROCK_API_KEY }}
+      AI_ROUTER_BEDROCK_BASE_URL: ${{ secrets.AI_ROUTER_BEDROCK_BASE_URL }}
+      AI_ROUTER_FRONTIER_BASE_URL: ${{ vars.AI_ROUTER_FRONTIER_BASE_URL }}
+      BUDGET: ${{ vars.AI_ROUTER_DAILY_BUDGET_USD || '1' }}
+      PILOT_START: ${{ vars.AI_ROUTER_PILOT_START }}
+      LIMIT: ${{ inputs.limit || '20' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Detect provider secrets (names only; values are never printed)
+        id: detect
+        run: |
+          have=""
+          for n in AI_ROUTER_CF_API_TOKEN AI_ROUTER_GROQ_API_KEY AI_ROUTER_OPENROUTER_API_KEY AI_ROUTER_GEMINI_API_KEY AI_ROUTER_FRONTIER_API_KEY AI_ROUTER_BEDROCK_API_KEY; do
+            if [ -n "${!n:-}" ]; then have="$have $n"; fi
+          done
+          if [ -z "$have" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "### ai-router shadow eval: skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "No AI_ROUTER_* provider secrets are set, so nothing ran. This is expected until the owner adds keys." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "Provider secrets present:$have"
+          fi
+
+      - name: Validate inputs
+        if: steps.detect.outputs.run == 'true'
+        run: |
+          [[ "$BUDGET" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::AI_ROUTER_DAILY_BUDGET_USD must be a number"; exit 1; }
+          [[ "$LIMIT" =~ ^[0-9]+$ ]] && [ "$LIMIT" -ge 1 ] && [ "$LIMIT" -le 20 ] || { echo "::error::limit must be 1-20"; exit 1; }
+          if [ -n "$PILOT_START" ]; then [[ "$PILOT_START" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::AI_ROUTER_PILOT_START must be YYYY-MM-DD"; exit 1; }; fi
+
+      - name: Run the eval (synthetic inputs only)
+        if: steps.detect.outputs.run == 'true'
+        working-directory: packages/ai-router
+        run: |
+          set -o pipefail
+          node evals/run.mjs --keep-output --budget-usd "$BUDGET" --limit "$LIMIT" --out "$RUNNER_TEMP/ai-router-results" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare with earlier runs (7/14/21/28-day windows)
+        if: steps.detect.outputs.run == 'true'
+        working-directory: packages/ai-router
+        run: |
+          mkdir -p "$RUNNER_TEMP/prior"
+          # Earlier runs' result artifacts; failures here never fail the run.
+          ids=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ai-router-shadow-eval.yml --status completed --limit 60 --json databaseId --jq '.[].databaseId' || true)
+          for id in $ids; do
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'ai-router-results-*' --dir "$RUNNER_TEMP/prior/$id" >/dev/null 2>&1 || true
+          done
+          mkdir -p "$RUNNER_TEMP/all"
+          cp -r "$RUNNER_TEMP/prior/." "$RUNNER_TEMP/all/" 2>/dev/null || true
+          cp -r "$RUNNER_TEMP/ai-router-results" "$RUNNER_TEMP/all/current" 2>/dev/null || true
+          args=(--dir "$RUNNER_TEMP/all")
+          if [ -n "$PILOT_START" ]; then args+=(--start "$PILOT_START"); fi
+          node evals/compare.mjs "${args[@]}" > "$RUNNER_TEMP/ai-router-results/compare.md"
+          node evals/compare.mjs "${args[@]}" --json > "$RUNNER_TEMP/ai-router-results/compare.json"
+          cat "$RUNNER_TEMP/ai-router-results/compare.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.detect.outputs.run == 'true'
+        with:
+          name: ai-router-results-${{ github.run_id }}
+          path: ${{ runner.temp }}/ai-router-results
+          retention-days: 90
+          if-no-files-found: ignore

@@ -1,0 +1,57 @@
+{
+  "_note": "Route config as data. Model ids, base URLs and prices are best-known values, NOT yet verified (verified:false). Re-check each against the provider's own docs and free-tier limits before the first live run. Prices are USD per 1M tokens: `pricing` is what we actually pay on the free tier (0 for a free tier), `listPricing` is what the same calls cost off the free tier and is what the eval harness uses to estimate margin. The Bedrock/Ergo prices come from an outside analysis and are unconfirmed.",
+  "version": 1,
+  "providers": {
+    "workers-ai": {},
+    "groq": {},
+    "openrouter": {},
+    "gemini": {},
+    "bedrock": {},
+    "frontier": {}
+  },
+  "models": {
+    "cf-llama-70b": {
+      "provider": "workers-ai", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "pricing": { "input": 0, "output": 0 }, "listPricing": { "input": 0.29, "output": 2.25 }, "verified": false
+    },
+    "groq-llama-70b": {
+      "provider": "groq", "model": "llama-3.3-70b-versatile",
+      "pricing": { "input": 0, "output": 0 }, "listPricing": { "input": 0.59, "output": 0.79 }, "verified": false
+    },
+    "gemini-flash": {
+      "provider": "gemini", "model": "gemini-2.5-flash",
+      "pricing": { "input": 0, "output": 0 }, "listPricing": { "input": 0.3, "output": 2.5 }, "verified": false
+    },
+    "openrouter-free-llama": {
+      "provider": "openrouter", "model": "meta-llama/llama-3.3-70b-instruct:free",
+      "pricing": { "input": 0, "output": 0 }, "listPricing": { "input": 0.1, "output": 0.3 }, "verified": false
+    },
+    "bedrock-ergo": {
+      "provider": "bedrock", "model": "SET-AFTER-AWS-VERIFICATION", "enabled": false,
+      "pricing": { "input": 1, "output": 3, "cachedInput": 0.03 }, "listPricing": { "input": 1, "output": 3, "cachedInput": 0.03 }, "verified": false
+    },
+    "frontier-small": {
+      "provider": "frontier", "model": "claude-haiku-5-5",
+      "pricing": { "input": 0.1, "output": 0.5 }, "listPricing": { "input": 0.1, "output": 0.5 }, "verified": true
+    },
+    "frontier-large": {
+      "provider": "frontier", "model": "claude-sonnet-5-5",
+      "pricing": { "input": 2, "output": 10 }, "listPricing": { "input": 2, "output": 10 }, "verified": true
+    }
+  },
+  "tiers": {
+    "free": { "chain": ["cf-llama-70b", "groq-llama-70b", "gemini-flash", "openrouter-free-llama"] },
+    "standard": { "chain": ["groq-llama-70b", "cf-llama-70b", "bedrock-ergo", "frontier-small"] },
+    "frontier": { "chain": ["frontier-small", "frontier-large"] }
+  },
+  "routes": {
+    "default": { "tier": "free", "paidTier": "standard", "escalateTo": "frontier", "maxTokens": 2000, "temperature": 0.7, "cacheTtlMs": 3600000, "maxAttempts": 4 },
+    "lesson-plan": { "tier": "free", "paidTier": "standard", "escalateTo": "frontier", "maxTokens": 6000, "temperature": 0.7, "cacheTtlMs": 86400000, "maxAttempts": 4 }
+  },
+  "limits": {
+    "maxTokensPerCall": 8000,
+    "global": { "usd": 5, "tokens": 5000000 },
+    "perApp": { "usd": 2, "tokens": 2000000 },
+    "perUser": { "usd": 0.1, "tokens": 60000 }
+  }
+}
