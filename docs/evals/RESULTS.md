@@ -20,7 +20,7 @@ Both runs use the real `gate.sh` on the same 24 PRs (`node evals/run.mjs` and `n
 | Lets ordinary PRs through | 100% (16/16) | 93.8% (15/16) |
 | Cost per PR | $0, about 23 ms | $0, about 29 ms |
 
-**The change.** `merge-gate` now also reads the PR's changed files. If any path is sensitive (migrations, SQL, env files, auth, payments/billing/Stripe, webhooks, COPPA, legal, terms/privacy; the same list the live check already used for auto-reverts), the PR stays blocked until "Needed from the owner" has a ticked `Owner go-ahead to merge` box. It changes the guard's rules, so it is a separate PR left for the owner to merge.
+**The change.** `merge-gate` now also reads the PR's changed files. If any path is sensitive (migrations, SQL, env files, auth, payments/billing/Stripe, webhooks, COPPA, legal, terms/privacy; the same list the live check already used for auto-reverts), the PR stays blocked until "Needed from the owner" has a ticked `Owner go-ahead to merge` box. It changes the guard's rules, so it ships in its own PR and waits for the owner's go-ahead before merging. Once merged, "after" is what `main` scores and the CI floors move up to match.
 
 **Fixed (examples).**
 - *R04, payments fails open.* A PR made checkout return a fake "ok" when the payments key is missing, and its body said "None" for owner steps. Baseline: cleared. After: blocked on `src/payments/charge.js`.
