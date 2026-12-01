@@ -6,6 +6,7 @@
 #   PR_TITLE     PR title
 #   PR_BODY      PR body (markdown)
 #   PR_LABELS    JSON array of label names, e.g. ["hold","docs"]
+#   PR_FILES     changed paths, one per line (optional; the action always passes them)
 # Exit 0 = clear, 1 = blocked (reason on stderr as a GitHub ::error::), 3 = bad input.
 #
 # Blocks when:
@@ -16,6 +17,10 @@
 #   5. a "## Needed from the owner" section has anything other than ticked boxes ("- [x]")
 #      or a none-marker ("None", "Nothing", "N/A"). Fail closed: a plain bullet or a
 #      sentence there is an open owner item. Post-merge steps belong under "## After merge".
+#   6. a changed path is sensitive (migrations, SQL, env files, auth, payments/billing/Stripe,
+#      webhooks, COPPA, legal, terms/privacy; the same list as live-check) and "## Needed from
+#      the owner" has no ticked "- [x] Owner go-ahead to merge" box. The PR body alone can't
+#      clear a risky PR: an agent that forgets the box no longer slips past.
 # There is no comment override: agents post from the same GitHub account as the owner,
 # so a comment can't prove who cleared the gate. The owner clears it by ticking boxes,
 # removing the label or editing the text.
@@ -84,12 +89,16 @@ open_items=$(printf '%s\n' "$body" | tr -d '\r' | awk '
       next
     }
     # sec == needed: fail closed
+    if (t ~ /^[-*+][ \t]+\[[x]\][ \t]+owner go-ahead/) { print "goahead"; next }
     if (t ~ /^[-*+][ \t]+\[[x]\]/) next
     n = t; sub(/^[-*+][ \t]+/, "", n); gsub(/[.!_*]/, "", n); gsub(/^[ \t]+|[ \t]+$/, "", n)
     if (n == "none" || n == "nothing" || n == "n/a" || n == "na" || n == "nothing needed" || n == "none needed") next
     print "needed: " t
   }
 ')
+
+goahead=$(printf '%s\n' "$open_items" | grep -c '^goahead$' || true)
+open_items=$(printf '%s\n' "$open_items" | grep -v '^goahead$' | sed '/^$/d' || true)
 
 if [ -n "$open_items" ]; then
   first=$(printf '%s\n' "$open_items" | head -1)
@@ -100,5 +109,12 @@ if [ -n "$open_items" ]; then
   esac
 fi
 
-echo "merge-gate: clear (no hold label, no gate phrases, no open owner items)"
+# Keep this list identical to actions/live-check/decide.sh (tests/test_merge_gate.sh checks it).
+sensitive='(^|/)(migrations?|drizzle|prisma)/|\.sql$|(^|/)\.env|(^|/)(auth|stripe|billing|payments?|webhooks?|coppa|legal)([/._-]|$)|(^|/)(auth|middleware|proxy)\.(ts|js|mjs)$|(^|/)(terms|privacy)([/._-]|$)'
+hits=$(printf '%s\n' "${PR_FILES-}" | grep -iE "$sensitive" | head -3 | paste -sd, - || true)
+if [ -n "$hits" ] && [ "${goahead:-0}" -eq 0 ]; then
+  fail "This PR touches sensitive paths ($hits). Add '- [ ] Owner go-ahead to merge (touches <kind>)' under '## Needed from the owner'; it clears once the owner ticks it."
+fi
+
+echo "merge-gate: clear (no hold label, no gate phrases, no open owner items, no unapproved sensitive paths)"
 exit 0

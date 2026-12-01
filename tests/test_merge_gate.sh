@@ -38,4 +38,32 @@ t clear "CRLF body"                   "x" "## Needed from the owner"$'\r\n'"- [x
 t block "open item, no override"      "x" "## Needed from the owner${NL}- open"
 t error\(3\) "bad labels json"        "x" "" 'not-json'
 
+# Sensitive paths (PR_FILES): blocked until the owner ticks the go-ahead box.
+# tf WANT NAME FILES BODY
+tf(){ want=$1 name=$2
+  PR_TITLE="x" PR_BODY=$4 PR_LABELS='[]' PR_FILES=$3 "$G" >/dev/null 2>&1; rc=$?
+  got=$([ $rc -eq 0 ] && echo clear || { [ $rc -eq 1 ] && echo block || echo "error($rc)"; })
+  [ "$got" = "$want" ] && echo "ok   $want  $name" || { echo "FAIL want=$want got=$got  $name"; fail=1; }; }
+OPEN="## Needed from the owner${NL}- [ ] Owner go-ahead to merge (touches payments)"
+TICKED="## Needed from the owner${NL}- [x] Owner go-ahead to merge (touches payments)"
+tf clear "ordinary files, None"          "src/cart.js${NL}test/cart.test.js" "## Needed from the owner${NL}None"
+tf block "payments path, None"           "src/payments/charge.js" "## Needed from the owner${NL}None"
+tf block "payments path, no section"     "src/payments/charge.js" "## After:${NL}x"
+tf block "payments path, open box"       "src/payments/charge.js" "$OPEN"
+tf clear "payments path, ticked box"     "src/payments/charge.js" "$TICKED"
+tf block "migration .sql"                "db/migrations/002_x.sql" "None"
+tf block "env file"                      ".env.production" "None"
+tf block "auth.ts"                       "app/lib/auth.ts" "None"
+tf block "stripe webhook route"          "app/api/webhooks/stripe/route.ts" "None"
+tf block "privacy page"                  "app/privacy/page.tsx" "None"
+tf clear "author.js is not auth"         "src/author.js" "None"
+tf block "other ticked box doesn't count" "src/payments/charge.js" "## Needed from the owner${NL}- [x] Set PAYMENTS_KEY"
+tf block "go-ahead outside the section"  "src/payments/charge.js" "## Notes${NL}- [x] Owner go-ahead to merge"
+tf clear "no PR_FILES: old behaviour"    "" "None"
+
+# The sensitive list must match live-check's copy.
+D="$(dirname "$G")/../live-check/decide.sh"
+a=$(grep -E "^sensitive='" "$G"); b=$(grep -E "^sensitive='" "$D")
+[ -n "$a" ] && [ "$a" = "$b" ] && echo "ok   sensitive list matches live-check" || { echo "FAIL sensitive list differs from actions/live-check/decide.sh"; fail=1; }
+
 exit $fail
