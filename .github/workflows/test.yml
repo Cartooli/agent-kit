@@ -23,6 +23,7 @@ jobs:
       - run: bash tests/test_handoff.sh
       - run: bash tests/test_sweeps.sh
       - run: bash tests/test_owner_wip.sh
+      - run: bash tests/test_evals.sh
       - run: bash tests/test_version.sh
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}

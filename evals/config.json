@@ -1,0 +1,16 @@
+{
+  "_note": "Fast-changing facts for live runs. Re-verify after reverify_after_days.",
+  "verified_on": "2026-12-01",
+  "reverify_after_days": 60,
+  "source": "Anthropic model and pricing tables (first-party API rates)",
+  "anthropic_version": "2026-10-21",
+  "models": {
+    "opus": { "id": "claude-opus-5-5", "input_per_mtok": 4.0, "output_per_mtok": 20.0 },
+    "sonnet": { "id": "claude-sonnet-5-5", "input_per_mtok": 2.0, "output_per_mtok": 10.0 },
+    "haiku": { "id": "claude-haiku-5-5", "input_per_mtok": 0.1, "output_per_mtok": 0.5 }
+  },
+  "effort": "medium",
+  "max_tokens": 8000,
+  "hard_budget_cap_usd": 50,
+  "default_budget_usd": 5
+}
