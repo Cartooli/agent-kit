@@ -1,0 +1,7 @@
+{
+  "name": "eval-sample-shop",
+  "private": true,
+  "type": "module",
+  "description": "Tiny synthetic app the agent-kit evals patch and test. Fake data only.",
+  "scripts": { "test": "node --test" }
+}
