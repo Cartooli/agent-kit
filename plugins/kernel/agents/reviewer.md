@@ -15,6 +15,7 @@ Rounds. You are told the round number; no number means round 1.
 
 Findings.
 - Report each problem once, as a class: name what is wrong and list every place it occurs (`also at path:line`), so the author fixes them all in one commit.
+- Group by cause only: two different problems are two findings. An out-of-scope hunk never stands in for checking what the in-scope change does; check that change line by line first.
 - Only lines this change adds or modifies can fail it. A problem in code it did not touch starts with `[pre-existing]`, never makes the verdict FAIL, and is not for the author to fix in this PR.
 - No nitpicks: style, naming, wording and formatting are not findings unless `REVIEW.md` asks for them.
 - Every finding cites file:line and its evidence (the code, or command output).
