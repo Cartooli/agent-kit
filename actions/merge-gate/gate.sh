@@ -7,6 +7,8 @@
 #   PR_BODY      PR body (markdown)
 #   PR_LABELS    JSON array of label names, e.g. ["hold","docs"]
 #   PR_FILES     changed paths, one per line (optional; the action always passes them)
+#   BREAKER      merge breaker state: open | tripped | unreadable (the action reads it with
+#                read-breaker.sh; unset = open)
 # Exit 0 = clear, 1 = blocked (reason on stderr as a GitHub ::error::), 3 = bad input.
 #
 # Blocks when:
@@ -21,6 +23,10 @@
 #      webhooks, COPPA, legal, terms/privacy; the same list as live-check) and "## Needed from
 #      the owner" has no ticked "- [x] Owner go-ahead to merge" box. The PR body alone can't
 #      clear a risky PR: an agent that forgets the box no longer slips past.
+#   7. the merge breaker is tripped (auto-merge reverts climbed; the weekly ledger in Master decides
+#      and publishes breaker.json on this repo's `breaker` branch) or its state can't be read, and
+#      "## Needed from the owner" has no ticked "- [x] Owner go-ahead to merge" box. Every PR then
+#      needs the owner, until two clean weeks reset it.
 # There is no comment override: agents post from the same GitHub account as the owner,
 # so a comment can't prove who cleared the gate. The owner clears it by ticking boxes,
 # removing the label or editing the text.
@@ -114,6 +120,14 @@ sensitive='(^|/)(migrations?|drizzle|prisma)/|\.sql$|(^|/)\.env|(^|/)(auth|strip
 hits=$(printf '%s\n' "${PR_FILES-}" | grep -iE "$sensitive" | head -3 | paste -sd, - || true)
 if [ -n "$hits" ] && [ "${goahead:-0}" -eq 0 ]; then
   fail "This PR touches sensitive paths ($hits). Add '- [ ] Owner go-ahead to merge (touches <kind>)' under '## Needed from the owner'; it clears once the owner ticks it."
+fi
+
+breaker=${BREAKER:-open}
+if [ "${goahead:-0}" -eq 0 ]; then
+  case "$breaker" in
+    tripped) fail "The merge breaker is tripped (reverts of auto-merged PRs climbed), so every PR needs the owner: add '- [ ] Owner go-ahead to merge (merge breaker tripped)' under '## Needed from the owner'; it clears once the owner ticks it." ;;
+    unreadable) fail "The merge breaker's state couldn't be read, so the gate fails closed. Re-run this check; if it keeps failing, the owner ticks '- [x] Owner go-ahead to merge' under '## Needed from the owner'." ;;
+  esac
 fi
 
 echo "merge-gate: clear (no hold label, no gate phrases, no open owner items, no unapproved sensitive paths)"

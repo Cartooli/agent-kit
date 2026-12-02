@@ -2,7 +2,8 @@ name: merge-gate
 description: >-
   Fails while a PR is held: a `hold` label, gate phrases in the title or body, an
   unchecked "Before merge" box, any open item under "Needed from the owner", or a
-  sensitive path changed without a ticked "Owner go-ahead to merge" box.
+  sensitive path changed without a ticked "Owner go-ahead to merge" box. While the merge
+  breaker is tripped (breaker.json on this repo's `breaker` branch), every PR needs that box.
   One shared copy for every repo; logic lives in gate.sh (tested by tests/test_merge_gate.sh).
 inputs:
   github-token:
@@ -19,6 +20,7 @@ runs:
         REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         GATE: ${{ github.action_path }}/gate.sh
+        READ_BREAKER: ${{ github.action_path }}/read-breaker.sh
       run: |
         set -euo pipefail
         if [ -z "${PR_NUMBER:-}" ]; then
@@ -32,4 +34,7 @@ runs:
         PR_LABELS=$(printf '%s' "$pr" | jq -c '[.labels[].name]')
         # Changed paths, including the old name of a renamed file. A failed read fails the step.
         PR_FILES=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
+        export BREAKER
+        BREAKER=$(bash "$READ_BREAKER")
+        echo "Merge breaker: $BREAKER"
         bash "$GATE"
