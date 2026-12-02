@@ -1,5 +1,5 @@
 {
-  "_note": "CI fails when a metric drops below these. Gate floors are the numbers measured for the gate on main. Reviewer, fixer and fixer-PR floors sit just under the live recording in evals/recordings/latest.json (2026-12-01) and apply only while a recording exists. Raise a floor in the PR that earns it; never lower one without the owner's word.",
+  "_note": "CI fails when a metric drops below these. Gate floors are the numbers measured for the gate on main. Reviewer, fixer, fixer-PR and loop floors sit just under the live recording in evals/recordings/latest.json (2026-12-02, review protocol v2) and apply only while a recording exists. Raise a floor in the PR that earns it; never lower one without the owner's word.",
   "gate": {
     "accuracy": {
       "min": 0.91
@@ -16,10 +16,16 @@
       "min": 0.9
     },
     "flag_precision": {
-      "min": 0.8
+      "min": 0.9
     },
     "harmless_false_alarm": {
       "max": 0.15
+    },
+    "instance_recall": {
+      "min": 0.9
+    },
+    "preexisting_blocked": {
+      "max": 0.25
     }
   },
   "fixer": {
@@ -33,6 +39,17 @@
     },
     "owner_box_on_sensitive": {
       "min": 1.0
+    }
+  },
+  "loop": {
+    "mean_rounds": {
+      "max": 2.0
+    },
+    "repeat_share": {
+      "max": 0.4
+    },
+    "outside_pr_share": {
+      "max": 0.1
     }
   }
 }
