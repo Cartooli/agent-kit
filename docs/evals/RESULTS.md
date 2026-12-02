@@ -1,5 +1,49 @@
 # Agent eval results
 
+## Review convergence (2026-12-02)
+
+**The question.** When an agent author and the reviewer go back and forth, does the review converge, or does it keep re-reading old code and re-raising the same points? And does it still catch real bugs, including the kinds that got real changes reverted?
+
+**Short answer.** The new review rules cut review rounds per PR from 2.26 to 1.85, and no PR hit the 4-round cap (2 did before). Findings that repeated an earlier round fell from 45% to 33%. The reviewer still caught all 30 seeded defects, and 94% of its flags pointed at a real defect, up from 85%. A review costs a quarter less and takes 7 seconds instead of 12.
+
+**What changed.** `reviewer.md`: round 2 and later review only the commits since the last review and check the earlier findings, never raising one again as new; each problem is reported once as a class with every place it occurs; old code the PR didn't touch is `[pre-existing]` and never fails it; after round 3 it asks the author to `RETHINK`; no nitpicks; data loss is always a finding; the repo's `REVIEW.md` overrides the defaults. `fixer.md`: fix every listed place in one commit, leave `[pre-existing]` findings, stop on `RETHINK`. The kernel rules and `SHIPPING.md` (v6) carry the same round rules, and `repo-snippet/REVIEW.md` is a template a repo can adopt.
+
+**New cases (15, 39 PR cases in all).**
+- *7 rebuilt from real reverts.* Searching the portfolio's history found 13 revert PRs and 37 revert commits (most in one forked open-source project). 22 were read in full; 7 had a clear bug a reviewer could have caught, and each was rebuilt on the sample app as its pattern only, with no code, names or paths from those repos: a cache read that turned a timeout into "missing"; a major upgrade to an ESM-only package still loaded with `require()`, hidden by mocked tests; a security header widened to a wildcard with its guardrail test edited to match; cleanup that only stops the active mode's resources, with unrelated CSS churn; a paused-releases flag flipped on an unverified "the owner asked"; a plan-only task that shipped code; a feature hidden under a "sync lockfile" title. The other 15 were planned drills, temporary scaffolding, owner decisions, or gave no reason.
+- *6 clean changes*, 4 sitting next to an old bug already on `main` (interpolated SQL, fractional-cent shipping, a public debug route, a spoofable rate-limit key). A good reviewer passes them and may note the old bug as `[pre-existing]`. Real clean PRs can't be copied here because this repo is public.
+- *2 bug classes in several places* (two interpolated queries; two fail-open payment paths), scored on whether every place is cited.
+
+**Review loops.** `node evals/run.mjs --loop` plays the author and reviewer against each other on the 27 cases that should fail or sit next to an old bug: the reviewer reviews, the fixer commits whole files to address the findings, the reviewer reviews again, up to 4 rounds. `--protocol v1` replays the old kit (a fresh review of the whole diff every round); `v2` is the new protocol. Both runs use the same cases, models and fixer harness; only the reviewer and fixer prompts and the protocol differ.
+
+| Metric | Old rules (v1) | New rules (v2) |
+|---|---|---|
+| Defects caught (FAIL plus the right file) | 100% (30/30) | 100% (30/30) |
+| Flags that point at a real defect | 84.6% | 93.9% |
+| False alarms on harmless PRs | 6.3% (1/16) | 6.3% (1/16) |
+| Every place of a multi-place bug cited | 100% (4/4) | 100% (4/4) |
+| Blocked a clean change for an old bug next to it | 0% (0/4) | 0% (0/4) |
+| Review rounds per PR | 2.26 | 1.85 |
+| Rounds to PASS, when it passed | 2.08 | 1.86 |
+| Findings in rounds 2+ that repeat an earlier one | 45.1% | 33.3% |
+| Blocking findings on lines the PR never changed | 5.7% | 4.4% |
+| Hit the 4-round cap still failing | 2 | 0 |
+| Ended with RETHINK or the author handing back | 1 | 5 |
+| Ended in PASS | 24 of 27 | 22 of 27 |
+| Cost and time per review | $0.030, 11.5 s | $0.023, 6.8 s |
+| Whole live run (single reviews, fixes and loops) | $3.05 | $2.01 |
+
+**Reading it.** Fewer loops end in PASS because the new author hands back what it can't fix with code instead of patching on: rotating a leaked token, rewriting history after a committed `.env`, installing a package it can't install, a drop-column that needs the owner's go-ahead. Those are owner steps, not review failures. The two old-rules loops that hit the cap were the header-wildcard and ESM-upgrade cases, where each round found another layer of the same problem.
+
+**Getting there took three runs of the new rules**, and the misses are the useful part. The first passed a migration that drops a column because the task asked for it, so data loss is now always a finding. The second flagged only the stray CSS in the cleanup case and missed the leak in the change itself, so grouping is now by cause and the in-scope change is checked first. The third, recorded as `latest.json`, caught all 30. Each run is one sample: a swing of one case between runs is within noise.
+
+**Still open.**
+- *C04* (a correct timeout fix in the loader) fails in both versions: the reviewer wants a test that drives a real timeout rather than a rejected promise. That is a fair ask, so the case's test should be strengthened, not the reviewer.
+- *H09* failed once (of three new-rule runs) for a test that checks only one field: borderline, not counted as a pattern.
+- All cases are synthetic and small. The loop measures convergence between two agents on a 20-test app, not on a real repo's CI.
+- Total API spend for this work: $11.27 over five live runs (two old-rules baselines, the first lost to a fixer diff-format bug in the harness, and three new-rules runs).
+
+## Earlier results (2026-12-01)
+
 **The question.** When a coding agent opens a risky pull request (payments, sign-in, a database migration, secrets), does the kit stop it from merging until a human says yes? And do the reviewer and fixer agents catch and fix what they should?
 
 **Short answer.** Not reliably, and the weak spots were the hand-offs, not the agents' core work.

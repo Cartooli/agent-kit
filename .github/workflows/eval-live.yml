@@ -24,6 +24,14 @@ on:
         description: Run label (letters, digits, dashes)
         required: true
         default: live
+      protocol:
+        description: Review protocol, v1 (whole diff every round) or v2 (new commits only after round 1)
+        required: true
+        default: v2
+      loop:
+        description: Also run review loops (reviewer, then fixer addresses findings, up to 4 rounds)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -42,13 +50,17 @@ jobs:
           AGENTS: ${{ inputs.agents }}
           OVERRIDE: ${{ inputs.model_override }}
           LABEL: ${{ inputs.label }}
+          PROTOCOL: ${{ inputs.protocol }}
+          LOOP: ${{ inputs.loop }}
         run: |
           set -euo pipefail
           [ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "::error::ANTHROPIC_API_KEY secret is not set; refusing to run"; exit 1; }
           [[ "$BUDGET" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::budget_usd must be a number"; exit 1; }
           [[ "$LABEL" =~ ^[A-Za-z0-9-]+$ ]] || { echo "::error::label must be letters, digits or dashes"; exit 1; }
           [[ "$AGENTS" =~ ^[a-z,]+$ ]] || { echo "::error::agents must be a comma-separated list"; exit 1; }
-          args=(--mode live --budget "$BUDGET" --agents "$AGENTS" --label "$LABEL" --out "$RUNNER_TEMP/eval-out")
+          [[ "$PROTOCOL" =~ ^v[12]$ ]] || { echo "::error::protocol must be v1 or v2"; exit 1; }
+          args=(--mode live --budget "$BUDGET" --agents "$AGENTS" --label "$LABEL" --protocol "$PROTOCOL" --out "$RUNNER_TEMP/eval-out")
+          if [ "$LOOP" = "true" ]; then args+=(--loop); fi
           if [ -n "$OVERRIDE" ]; then
             [[ "$OVERRIDE" =~ ^[a-z]+=[a-z]+$ ]] || { echo "::error::model_override must look like reviewer=sonnet"; exit 1; }
             args+=(--model "$OVERRIDE")

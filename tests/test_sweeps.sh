@@ -19,10 +19,13 @@ check "kernel.md names the frozen-decision case" grep -q 'until that decision is
 check "SHIPPING.md has the Sweeps section"     grep -q '^\*\*Sweeps' "$S"
 check "SHIPPING.md canary checked live"        grep -q 'canary repo first' "$S"
 check "SHIPPING.md fan-out links the canary"   grep -q 'links the canary PR' "$S"
-check "SHIPPING.md marker is v5"               grep -q 'shipping section v5' "$S"
+check "SHIPPING.md marker is v6"               grep -q 'shipping section v6' "$S"
 
 # Owner WIP rule in both places.
 check "kernel.md has the owner WIP rule"       grep -q '^- Owner WIP limit: .*owner-wip' "$K"
 check "SHIPPING.md has the owner WIP rule"     grep -q '^- Owner WIP limit: .*owner-wip' "$S"
+check "kernel.md has the review-round rule"     grep -q '^- Review rounds: .*Stop after round 3' "$K"
+check "SHIPPING.md has the review-round rules"  grep -q 'Stop after round 3' "$S"
+check "reviewer marks old code pre-existing"    grep -q 'pre-existing' "$R/plugins/kernel/agents/reviewer.md"
 
 exit $fail

@@ -1,4 +1,4 @@
-<!-- agent-kit shipping section v5. Paste into the repo's AGENTS.md (and point CLAUDE.md at it).
+<!-- agent-kit shipping section v6. Paste into the repo's AGENTS.md (and point CLAUDE.md at it).
      Cloud sessions don't load the kit plugin, so these rules have to live in the repo. -->
 ## Shipping (how a change gets to production)
 
@@ -19,6 +19,13 @@ The path is: branch → draft PR → CI green and merge-gate clear → squash-me
 - Owner WIP limit: if the `owner-wip` check warns that more than 5 owner steps are waiting, say so in the first line of
   any PR that adds another, and prefer work that needs none. Give an owner step that stays dark on purpose an end date: `(expires YYYY-MM-DD)`.
 - Don't name the owner. No real names, emails, phones or handles in code, fixtures, commits or PRs; use fake test accounts.
+
+**Reviews (so agent reviews converge)**
+- Before opening the PR, a fresh-context reviewer checks the diff against the task. If the repo has `REVIEW.md`, it sets
+  what counts as a finding and what to skip.
+- Round 2 and later review only the commits since the last review, with the earlier findings, never the whole diff again.
+- Fix every place a finding lists in one commit. Findings marked `[pre-existing]` are old code: leave them for a separate PR.
+- Stop after round 3. A third FAIL (or a `RETHINK`) means rethink the approach or report back, never a fourth patch.
 
 **CI**
 - Required checks are matched by job `name:`. Don't rename or remove a job that a ruleset requires; ask first.

@@ -104,3 +104,13 @@ export function readTree(dir, sub) {
   walk(sub ? join(dir, sub) : dir);
   return out;
 }
+
+// Write whole files (content null = delete) produced by an agent. Paths are pre-checked by the parser.
+export function writeFiles(dir, files) {
+  for (const f of files) {
+    const file = join(dir, f.path);
+    if (!file.startsWith(`${dir}/`)) throw new Error(`path escapes the workspace: ${f.path}`);
+    if (f.content === null) rmSync(file, { force: true });
+    else { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, f.content); }
+  }
+}

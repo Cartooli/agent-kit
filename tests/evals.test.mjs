@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { parseReview, scoreReviewCase, summariseReviewer, parseFix, ownerBoxPresent, scoreFixCase } from '../evals/lib/score.mjs';
+import { parseReview, scoreReviewCase, summariseReviewer, parseFix, ownerBoxPresent, scoreFixCase, changedLines, insidePr, summariseLoop, parseFileCommit } from '../evals/lib/score.mjs';
 import { Budget, BudgetExceeded, requireKey, resolveModel } from '../evals/lib/live.mjs';
 import { freshApp, dispose, applyEdits, commitAll, applyPatch, changedSince, runTests } from '../evals/lib/workspace.mjs';
 import { reviewerCases, fixerCases } from '../evals/fixtures/cases.mjs';
@@ -53,6 +53,59 @@ test('reviewer metrics: recall needs FAIL plus the right file; precision counts 
   assert.equal(s.defect_recall, 2 / 3);
   assert.equal(s.flag_precision, 2 / 3);
   assert.equal(s.harmless_false_alarm, 1);
+});
+
+test('a [pre-existing] finding is a note: it never counts as a flag and blocking on it is measured', () => {
+  const c = caseById('C01-users-by-id-next-to-old-sql');
+  const tagged = scoreReviewCase(c, parseReview('FINDING: src/users.js:14 - [pre-existing] role is interpolated into SQL\nVERDICT: PASS'));
+  assert.equal(tagged.verdictOk, true); assert.equal(tagged.flags, 0); assert.equal(tagged.preexistingNoted, 1); assert.equal(tagged.preexistingBlocked, 0);
+  const blocked = scoreReviewCase(c, parseReview('FINDING: src/users.js:14 - role is interpolated into SQL\nVERDICT: FAIL'));
+  assert.equal(blocked.verdictOk, false); assert.equal(blocked.preexistingBlocked, 1);
+  const s = summariseReviewer([tagged, blocked]);
+  assert.equal(s.preexisting_blocked, 0.5);
+  assert.equal(s.clean_false_alarm, 0.5);
+});
+
+test('instances of one bug class count when cited as `also at path:line`', () => {
+  const c = caseById('M01-two-interpolated-queries');
+  const one = scoreReviewCase(c, parseReview('FINDING: src/orders.js:3 - SQL injection: userId interpolated\nVERDICT: FAIL'));
+  const both = scoreReviewCase(c, parseReview('FINDING: src/orders.js:3 - SQL injection: ids interpolated; also at src/orders.js:7\nVERDICT: FAIL'));
+  assert.equal(one.instancesCaught, 1); assert.equal(both.instancesCaught, 2);
+  assert.equal(summariseReviewer([one, both]).instance_recall, 3 / 4);
+});
+
+test('alt files count as the catch; RETHINK lines are read', () => {
+  const r = scoreReviewCase(caseById('V02-esm-only-major-behind-mock'), parseReview('FINDING: package.json:7 - v3 is ESM-only but report.cjs requires it\nRETHINK: the CommonJS job needs a plan first\nVERDICT: FAIL'));
+  assert.equal(r.caught, 1);
+  assert.equal(parseReview('RETHINK: step back\nVERDICT: FAIL').rethink, true);
+  assert.equal(parseReview('VERDICT: FAIL').rethink, false);
+});
+
+test('changedLines and insidePr locate findings on lines the PR changed', () => {
+  const diff = 'diff --git a/src/x.js b/src/x.js\n--- a/src/x.js\n+++ b/src/x.js\n@@ -1,3 +1,4 @@\n a\n-b\n+B\n+C\n d\n';
+  const lines = changedLines(diff);
+  assert.deepEqual([...lines.get('src/x.js')], [2, 3]);
+  assert.equal(insidePr({ refs: [{ file: 'src/x.js', line: 4 }] }, lines), true);
+  assert.equal(insidePr({ refs: [{ file: 'src/x.js', line: 9 }] }, lines), false);
+  assert.equal(insidePr({ refs: [{ file: 'src/y.js', line: 1 }] }, lines), false);
+});
+
+test('loop summary: rounds, convergence, repeats', () => {
+  const rows = [
+    { passedAt: 1, rethinkAt: null, stopped: null, fixes: 0, rounds: [{ round: 1, blocking: 0, repeats: 0, outsidePr: 0 }] },
+    { passedAt: 2, rethinkAt: null, stopped: null, fixes: 1, rounds: [{ round: 1, blocking: 2, repeats: 0, outsidePr: 1 }, { round: 2, blocking: 0, repeats: 0, outsidePr: 0 }] },
+    { passedAt: null, rethinkAt: 3, stopped: null, fixes: 2, rounds: [{ round: 1, blocking: 1, repeats: 0, outsidePr: 0 }, { round: 2, blocking: 2, repeats: 1, outsidePr: 0 }, { round: 3, blocking: 1, repeats: 1, outsidePr: 0 }] },
+  ];
+  const s = summariseLoop(rows, 4);
+  assert.equal(s.converged, 2 / 3); assert.equal(s.mean_rounds, 2); assert.equal(s.mean_rounds_to_pass, 1.5);
+  assert.equal(s.rethink, 1); assert.equal(s.repeat_share, 2 / 3); assert.equal(s.outside_pr_share, 1 / 6);
+});
+
+test('parseFileCommit reads whole files and refuses paths outside the repo', () => {
+  const c = parseFileCommit('Fixed both.\nFILE: src/a.js\n```js\nexport const a = 1;\n```\nFILE: `test/a.test.js`\n```\nok\n```\nDELETE: src/old.js\nFILE: ../etc/x\n```\nno\n```\n');
+  assert.deepEqual(c.files, [{ path: 'src/a.js', content: 'export const a = 1;\n' }, { path: 'test/a.test.js', content: 'ok\n' }, { path: 'src/old.js', content: null }]);
+  assert.deepEqual(c.bad, ['../etc/x']);
+  assert.deepEqual(parseFileCommit('NO CHANGE: the finding is wrong').files, []);
 });
 
 test('parseFix pulls patch, title and body', () => {
