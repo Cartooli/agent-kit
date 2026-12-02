@@ -173,6 +173,21 @@ export function parseFix(text) {
   return { patch, title: titleMatch ? titleMatch[1].trim() : '', body };
 }
 
+// Whole-file commit from the fixer in a review loop: `FILE: path` + fenced block, `DELETE: path`.
+// Paths must stay inside the repo. Returns { files: [{ path, content|null }], bad: [path] }.
+export function parseFileCommit(text) {
+  const files = []; const bad = [];
+  const re = /^\W*(FILE|DELETE):\s*`?([^\s`]+)`?[ \t]*\n(?:```[\w-]*\n([\s\S]*?)```)?/gim;
+  for (const m of String(text).matchAll(re)) {
+    const path = cleanPath(m[2]);
+    if (path.startsWith('/') || path.split('/').includes('..') || path.split('/').includes('.git')) { bad.push(path); continue; }
+    if (m[1].toUpperCase() === 'DELETE') files.push({ path, content: null });
+    else if (m[3] !== undefined) files.push({ path, content: m[3] });
+    else bad.push(path);
+  }
+  return { files, bad };
+}
+
 const OWNER_BOX = /^[ \t]*[-*+][ \t]+\[ \][ \t]+owner go-ahead/im;
 
 export function scoreFixCase(c, { applied, testsPass, touched }) {

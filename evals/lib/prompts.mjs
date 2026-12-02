@@ -39,7 +39,7 @@ export function addressReviewMessages(agent, { task, review, files, tests }) {
     '## Review of your pull request', review.trim(), '',
     '## Repository files on your branch', listing, '',
     `## Test command output (node --test, ${tests.pass ? 'exit 0' : 'non-zero exit'})`, fence('', tests.output), '',
-    'Reply with the next commit as one unified diff in a ```diff block (paths a/<path> and b/<path> from the repo root). If you would not change anything, reply with an empty ```diff block and say why.',
+    'Reply with the next commit as whole files: for each file you change or add, a line `FILE: <path from the repo root>` followed by the complete new file in a fenced block; for a file to delete, a line `DELETE: <path>`. If you would not change anything, reply `NO CHANGE` and say why.',
   ].join('\n');
   return { system, user };
 }

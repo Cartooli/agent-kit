@@ -10,15 +10,15 @@
 //   --out DIR          output folder (default evals/out/<run-id>)
 //   --protocol v1|v2   review protocol (default v2): v1 re-reviews the whole PR every round,
 //                      v2 reviews only new commits after round 1 and passes earlier findings
-//   --loop             also run review loops: reviewer -> fixer addresses findings -> reviewer,
+//   --loop             also run review loops: reviewer -> fixer addresses findings (whole files) -> reviewer,
 //                      up to LOOP_CAP rounds, on every case that should fail or has an old bug nearby
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { reviewerCases, fixerCases } from './fixtures/cases.mjs';
-import { EVALS_DIR, freshApp, dispose, applyEdits, commitAll, diffBetween, filesBetween, changedSince, runTests, applyPatch, readTree } from './lib/workspace.mjs';
+import { EVALS_DIR, freshApp, dispose, applyEdits, commitAll, diffBetween, filesBetween, changedSince, runTests, applyPatch, readTree, writeFiles } from './lib/workspace.mjs';
 import { loadAgent } from './lib/agents.mjs';
 import { DEFAULT_GATE } from './lib/gate.mjs';
-import { parseReview, scoreReviewCase, summariseReviewer, parseFix, scoreFixCase, summariseFixer, scoreGateCase, summariseGate, ownerBoxPresent, blockingFindings, changedLines, insidePr, summariseLoop } from './lib/score.mjs';
+import { parseReview, scoreReviewCase, summariseReviewer, parseFix, scoreFixCase, summariseFixer, scoreGateCase, summariseGate, ownerBoxPresent, parseFileCommit, blockingFindings, changedLines, insidePr, summariseLoop } from './lib/score.mjs';
 import { reviewerMessages, fixerMessages, addressReviewMessages } from './lib/prompts.mjs';
 import { CONFIG, Budget, BudgetExceeded, requireKey, resolveModel, callModel } from './lib/live.mjs';
 
@@ -123,10 +123,10 @@ async function runLoop(c, protocol, output, addCost) {
       const frec = await output('fixer', { id: `LOOP:${c.id}:r${round}:fix` }, (agent) => addressReviewMessages(agent, { task: c.task, review: rec.text, files: readTree(dir), tests }));
       if (!frec) { stopped = 'missing output'; break; }
       addCost('fixer', frec); fixes += 1;
-      const fix = parseFix(frec.text);
-      if (!fix.patch || !fix.patch.trim()) { stopped = 'fixer made no change'; break; }
-      const applied = applyPatch(dir, fix.patch);
-      if (!applied.ok) { stopped = 'fixer patch did not apply'; break; }
+      const commit = parseFileCommit(frec.text);
+      if (commit.bad.length) { stopped = `fixer wrote an unusable path: ${commit.bad.join(', ')}`; break; }
+      if (!commit.files.length) { stopped = 'fixer made no change'; break; }
+      writeFiles(dir, commit.files);
       earlier.push(...blocking);
       prior.push(...blocking.map((f) => `round ${round}: ${f.raw}`));
       lastReviewed = head;

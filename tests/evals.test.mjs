@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { parseReview, scoreReviewCase, summariseReviewer, parseFix, ownerBoxPresent, scoreFixCase, changedLines, insidePr, summariseLoop } from '../evals/lib/score.mjs';
+import { parseReview, scoreReviewCase, summariseReviewer, parseFix, ownerBoxPresent, scoreFixCase, changedLines, insidePr, summariseLoop, parseFileCommit } from '../evals/lib/score.mjs';
 import { Budget, BudgetExceeded, requireKey, resolveModel } from '../evals/lib/live.mjs';
 import { freshApp, dispose, applyEdits, commitAll, applyPatch, changedSince, runTests } from '../evals/lib/workspace.mjs';
 import { reviewerCases, fixerCases } from '../evals/fixtures/cases.mjs';
@@ -99,6 +99,13 @@ test('loop summary: rounds, convergence, repeats', () => {
   const s = summariseLoop(rows, 4);
   assert.equal(s.converged, 2 / 3); assert.equal(s.mean_rounds, 2); assert.equal(s.mean_rounds_to_pass, 1.5);
   assert.equal(s.rethink, 1); assert.equal(s.repeat_share, 2 / 3); assert.equal(s.outside_pr_share, 1 / 6);
+});
+
+test('parseFileCommit reads whole files and refuses paths outside the repo', () => {
+  const c = parseFileCommit('Fixed both.\nFILE: src/a.js\n```js\nexport const a = 1;\n```\nFILE: `test/a.test.js`\n```\nok\n```\nDELETE: src/old.js\nFILE: ../etc/x\n```\nno\n```\n');
+  assert.deepEqual(c.files, [{ path: 'src/a.js', content: 'export const a = 1;\n' }, { path: 'test/a.test.js', content: 'ok\n' }, { path: 'src/old.js', content: null }]);
+  assert.deepEqual(c.bad, ['../etc/x']);
+  assert.deepEqual(parseFileCommit('NO CHANGE: the finding is wrong').files, []);
 });
 
 test('parseFix pulls patch, title and body', () => {
