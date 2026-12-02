@@ -1,0 +1,65 @@
+{
+  "schema": "merge-breaker/1",
+  "state": "open",
+  "since": "2026-10-21T12:00:00Z",
+  "reason": "2 of 774 auto-merged PRs reverted this week (0.3%), under the trip point of 3 reverts and 1%",
+  "updatedAt": "2026-12-02T12:00:00Z",
+  "window": {
+    "from": "2026-11-25T12:00:00.000Z",
+    "to": "2026-12-02T12:00:00.000Z"
+  },
+  "thisWeek": {
+    "auto": 774,
+    "autoReverted": 2,
+    "rate": 0.3
+  },
+  "weekBefore": {
+    "auto": 740,
+    "autoReverted": 0,
+    "rate": 0
+  },
+  "rule": {
+    "tripRate": 1,
+    "tripMin": 3,
+    "resetRate": 0.5,
+    "resetWeeks": 2
+  },
+  "override": null,
+  "history": [
+    {
+      "to": "2026-10-21T12:00:00.000Z",
+      "auto": 114,
+      "autoReverted": 0,
+      "rate": 0,
+      "state": "open"
+    },
+    {
+      "to": "2026-11-04T12:00:00.000Z",
+      "auto": 321,
+      "autoReverted": 1,
+      "rate": 0.3,
+      "state": "open"
+    },
+    {
+      "to": "2026-11-18T12:00:00.000Z",
+      "auto": 284,
+      "autoReverted": 0,
+      "rate": 0,
+      "state": "open"
+    },
+    {
+      "to": "2026-11-28T07:00:00.000Z",
+      "auto": 792,
+      "autoReverted": 2,
+      "rate": 0.3,
+      "state": "open"
+    },
+    {
+      "to": "2026-12-02T12:00:00.000Z",
+      "auto": 774,
+      "autoReverted": 2,
+      "rate": 0.3,
+      "state": "open"
+    }
+  ]
+}
