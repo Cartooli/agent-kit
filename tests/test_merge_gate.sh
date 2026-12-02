@@ -61,6 +61,39 @@ tf block "other ticked box doesn't count" "src/payments/charge.js" "## Needed fr
 tf block "go-ahead outside the section"  "src/payments/charge.js" "## Notes${NL}- [x] Owner go-ahead to merge"
 tf clear "no PR_FILES: old behaviour"    "" "None"
 
+# Merge breaker (BREAKER): tripped or unreadable holds every PR until the go-ahead box is ticked.
+# tb WANT NAME BREAKER BODY
+tb(){ want=$1 name=$2
+  PR_TITLE="x" PR_BODY=$4 PR_LABELS='[]' PR_FILES="src/cart.js" BREAKER=$3 "$G" >/dev/null 2>&1; rc=$?
+  got=$([ $rc -eq 0 ] && echo clear || { [ $rc -eq 1 ] && echo block || echo "error($rc)"; })
+  [ "$got" = "$want" ] && echo "ok   $want  $name" || { echo "FAIL want=$want got=$got  $name"; fail=1; }; }
+BOPEN="## Needed from the owner${NL}- [ ] Owner go-ahead to merge (merge breaker tripped)"
+BTICKED="## Needed from the owner${NL}- [x] Owner go-ahead to merge (merge breaker tripped)"
+tb clear "breaker open"                  "open" "None"
+tb clear "breaker unset: old behaviour"  "" "None"
+tb block "breaker tripped, None"         "tripped" "## Needed from the owner${NL}None"
+tb block "breaker tripped, open box"     "tripped" "$BOPEN"
+tb clear "breaker tripped, ticked box"   "tripped" "$BTICKED"
+tb block "breaker unreadable fails closed" "unreadable" "None"
+tb clear "breaker unreadable, ticked box" "unreadable" "$BTICKED"
+
+# read-breaker.sh: the state a gate uses now; a hand override wins until it expires.
+RB="$(dirname "$G")/read-breaker.sh"
+tmp=$(mktemp -d)
+rb(){ want=$1 name=$2 json=$3 now=${4:-2026-12-05T00:00:00Z}
+  printf '%s' "$json" > "$tmp/b.json"
+  got=$(BREAKER_FILE="$tmp/b.json" BREAKER_NOW=$now bash "$RB")
+  [ "$got" = "$want" ] && echo "ok   $want  read-breaker: $name" || { echo "FAIL want=$want got=$got  read-breaker: $name"; fail=1; }; }
+rb open       "open"                   '{"schema":"merge-breaker/1","state":"open"}'
+rb tripped    "tripped"                '{"schema":"merge-breaker/1","state":"tripped"}'
+rb open       "override open in force" '{"state":"tripped","override":{"state":"open","until":"2026-12-10T00:00:00Z"}}'
+rb tripped    "override expired"       '{"state":"tripped","override":{"state":"open","until":"2026-12-10T00:00:00Z"}}' 2026-12-11T00:00:00Z
+rb tripped    "override trip, no end"  '{"state":"open","override":{"state":"tripped"}}'
+rb unreadable "bad state"              '{"state":"maybe"}'
+rb unreadable "not json"               '<html>404</html>'
+got=$(BREAKER_FILE="$tmp/missing.json" bash "$RB"); [ "$got" = unreadable ] && echo "ok   unreadable  read-breaker: missing file" || { echo "FAIL read-breaker: missing file gave $got"; fail=1; }
+rm -rf "$tmp"
+
 # The sensitive list must match live-check's copy.
 D="$(dirname "$G")/../live-check/decide.sh"
 a=$(grep -E "^sensitive='" "$G"); b=$(grep -E "^sensitive='" "$D")
