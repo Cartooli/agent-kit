@@ -23,3 +23,5 @@ jobs:
     timeout-minutes: 2
     steps:
       - uses: OWNER/agent-kit/actions/merge-gate@REF
+        # with:
+        #   paused: "true"   # paused apps only: fails every PR not labeled security, legal or deps
