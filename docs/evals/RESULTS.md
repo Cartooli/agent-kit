@@ -1,5 +1,35 @@
 # Agent eval results
 
+## Evidence rule (2026-12-04)
+
+**The question.** If agents must back a bug fix, security claim, root cause or summary with proof (file:line references, repro steps, or quoted logs), will the reviewer actually open the citations and catch a missing or invented one, without rejecting real proof?
+
+**Short answer.** Yes on the three new cases: it failed the fix with Evidence `None`, failed the fix citing `src/cart.js:47` in a 21-line file (it also noticed the named env var doesn't exist and the quoted log line has no source), and passed the fix whose evidence was accurate. The fixer filled Evidence with a file:line or quoted log in 12 of 12 PRs. Code-defect catching held: 31 of 32 seeded defects, 97% of code flags on a real defect.
+
+**What changed.** `SHIPPING.md` v7 and `kernel.md` (plugin 1.5.0) carry the rule; the PR template gets `## Evidence`; `reviewer.md` checks it and opens every cited line (a missing, fabricated or mismatched citation is a finding, cited as `PR`); `fixer.md` fills it. The harness now gives the reviewer the draft PR description, and in review loops the author may rewrite it.
+
+| Metric (live, Opus reviewer, Sonnet fixer) | Before (2026-12-02) | Evidence rule |
+|---|---|---|
+| Missing or fabricated evidence caught | n/a | 2 of 2 |
+| False alarms on a fix with accurate evidence | n/a | 0 of 1 |
+| Fixer PRs with Evidence filled | 0 of 12 | 12 of 12 |
+| Defects caught (FAIL plus the right file) | 30 of 30 | 31 of 32 |
+| Code flags on a real defect | 93.9% | 97.4% |
+| False alarms on harmless PRs | 1 of 16 | 1 of 17 |
+| Review rounds per PR (loops) | 1.85 | 1.89 |
+| Loops ending in PASS | 22 of 27 | 23 of 27 |
+| Findings in rounds 2+ that repeat an earlier one | 33.3% | 25.0% |
+| Cost per review | $0.023 | $0.030 |
+
+**Reading it.** The reviewer now reads the PR description, and it is strict about it: on 12 cases it also failed claims in the description that the diff contradicts (for example "all tests passing" over a failing run, or "returns one query string" over code that doesn't). Those are true, but they are not labelled defects, so they are counted apart and left out of flag precision; the synthetic descriptions were written before the rule. The one harmless false alarm is the additive-index case: it had before-only query-plan evidence and the reviewer asked for the after plan too. That is a fair ask for a performance claim, and the sign to watch: a reviewer that over-demands proof makes authors pad the section. The miss is one of the cleanup case's two defects (the resource leak), which earlier runs caught; one run is one sample. A review costs about 30% more, from reading the description.
+
+**Getting there took two runs.** The first ($2.85) caught all three evidence cases, but 16 of 27 review loops stalled: the reviewer flagged the descriptions and the loop's author could only commit files. The harness now lets the author return a new description, as a real author would edit the PR. The second run ($2.73) is `latest.json`. Total spend $5.58.
+
+**Still open.**
+- Three cases is a small sample. A mismatched citation (a real line that says something else) is the harder test and isn't covered yet.
+- The rule only pays off if reviews really open the cited lines. Here the reviewer gets the changed files; in a repo it must read cited files the PR didn't touch.
+- Evidence isn't enforced by merge-gate; it rests on the reviewer.
+
 ## Review convergence (2026-12-02)
 
 **The question.** When an agent author and the reviewer go back and forth, does the review converge, or does it keep re-reading old code and re-raising the same points? And does it still catch real bugs, including the kinds that got real changes reverted?
