@@ -15,7 +15,15 @@ None
 
 ## How I verified
 <!-- Commands run with the last lines of real output (lint, typecheck, test, build),
-     the preview URL and what you clicked there. List anything you could not verify, and why. -->
+     the preview URL and what you clicked there. List anything you could not verify, and why.
+     Repos running proof-gate hold the PR until each claim has a proof block like this
+     (all four keys, real values; "observed: not run" does not count):
+     ```proof
+     claim: the importer skips rows with no price
+     ran: npm test -- importer
+     input: commit 1a2b3c4
+     observed: Tests: 9 passed, 0 failed
+     ``` -->
 
 ## Needed from the owner
 <!-- merge-gate blocks the merge until every line here is a ticked box, or the section says None.

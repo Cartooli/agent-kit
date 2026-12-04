@@ -19,6 +19,7 @@ jobs:
           fetch-depth: 0
       - run: bash tests/test_guard.sh
       - run: bash tests/test_merge_gate.sh
+      - run: bash tests/test_proof_gate.sh
       - run: bash tests/test_live_check.sh
       - run: bash tests/test_handoff.sh
       - run: bash tests/test_sweeps.sh
@@ -27,3 +28,47 @@ jobs:
       - run: bash tests/test_version.sh
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+
+  # Checkpoint 2 pilot: holds a PR until CI is green, it has no conflicts, its body has a
+  # proof block per claim and it touches no sensitive path. Runs after every CI job above.
+  proof-gate:
+    name: proof-gate
+    if: always() && github.event_name == 'pull_request'
+    needs: [test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      # The gate runs as it is on the base branch, so a PR can't loosen the gate that judges it.
+      # Bootstrap only: while the base has no gate yet (the PR that adds it), the PR's copy runs.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: gate-base
+          sparse-checkout: actions/proof-gate
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: gate-head
+          sparse-checkout: actions/proof-gate
+      - name: proof-gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -f gate-base/actions/proof-gate/run.sh ]; then
+            dir=gate-base; export GATE_REF="base@$BASE_SHA"
+          else
+            echo "::warning::The base branch has no proof-gate yet; running this PR's copy (bootstrap only)."
+            dir=gate-head; export GATE_REF="head@$PR_HEAD_SHA"
+          fi
+          bash "$dir/actions/proof-gate/run.sh"
