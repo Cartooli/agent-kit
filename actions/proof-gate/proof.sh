@@ -27,7 +27,7 @@
 #                 does not count. One block per claim.
 #   4. sensitive  no changed path (or old name of a renamed path) is on the sensitive list, and
 #                 no added line deletes data (DROP TABLE/COLUMN, TRUNCATE, DELETE FROM,
-#                 .deleteMany(). Sensitive PRs never pass on their own.
+#                 .deleteMany() outside docs and tests). Sensitive PRs never pass on their own.
 # Rounds: each held run on a new head SHA or body is one round. After 5 rounds, or 2 rounds in a
 # row with no drop in the problem count, the PR stays held ("round cap") until the owner.
 # Override (owner only, by naming the PR number): a ticked "- [x] Owner go-ahead to merge" box
@@ -68,6 +68,9 @@ body_hash=$(printf '%s' "$body" | sha256sum | cut -c1-16)
 sensitive='(^|/)(migrations?|drizzle|prisma)/|\.sql$|(^|/)\.env|(^|/)(auth|stripe|billing|payments?|webhooks?|coppa|legal)([/._-]|$)|(^|/)(auth|middleware|proxy)\.(ts|js|mjs)$|(^|/)(terms|privacy)([/._-]|$)'
 # Extras: secrets, gate exception files, and the gates themselves.
 extra='(^|/)secrets?([/._-]|$)|(^|/)verification/exceptions\.json$|(^|/)actions/(merge-gate|proof-gate)/|(^|/)\.github/workflows/(merge-gate|proof-gate)\.ya?ml$'
+# Docs and tests are skipped for the delete scan: docs describe deletes, and test teardown
+# (deleteMany in a fixture) runs against a test database, not live data.
+nodelscan='\.(md|mdx|txt|rst)$|(^|/)(tests?|__tests__|spec|fixtures?)/|\.(test|spec)\.[a-z]+$'
 deletes='^\+(?!\+\+).*(\bDROP\s+(TABLE|COLUMN|DATABASE|SCHEMA)\b|\bTRUNCATE\s+|\bDELETE\s+FROM\b|\.deleteMany\s*\()'
 
 out=$(printf '%s' "$body" | jq -R -s \
@@ -75,7 +78,7 @@ out=$(printf '%s' "$body" | jq -R -s \
   --argjson pr "$pr" --arg head "$head" --arg bodyhash "$body_hash" \
   --slurpfile F "$tmp/files" --slurpfile N "$tmp/needs" --slurpfile C "$tmp/comments" \
   --slurpfile P "$tmp/prior" --arg mergeable "$mergeable" --arg edited "${PR_BODY_EDITED_AT-}" \
-  --arg sens "$sensitive" --arg extra "$extra" --arg del "$deletes" '
+  --arg sens "$sensitive" --arg extra "$extra" --arg del "$deletes" --arg nodel "$nodelscan" '
   $F[0] as $files | $N[0] as $needs | $C[0] as $comments | $P[0] as $prior
   | def placeholder: test("^\\s*(<[^>]*>|todo|tbd|n/?a|none|\\.\\.\\.|-|\\?)?\\s*$"; "i");
   def unproven: test("^\\s*(not\\s+run|not\\s+verified|unverified|skipped|could\\s*n.?o?t|did\\s*n.?o?t\\s+run|pending)"; "i");
@@ -121,7 +124,8 @@ out=$(printf '%s' "$body" | jq -R -s \
   # 4. sensitive
   | [ $files[] | (.filename, (.previous_filename // empty)) | select(type == "string")
       | select(test($sens; "i") or test($extra; "i")) ] | unique as $path_hits
-  | [ $files[] | select((.patch // "") | split("\n") | any(test($del; "i"))) | .filename ] | unique as $del_hits
+  | [ $files[] | select((.filename | test($nodel; "i")) | not)
+      | select((.patch // "") | split("\n") | any(test($del; "i"))) | .filename ] | unique as $del_hits
   | { ok: (($path_hits | length) == 0 and ($del_hits | length) == 0),
       observed: (if ($path_hits | length) == 0 and ($del_hits | length) == 0 then "no sensitive paths, no data deletes in \($files | length) files"
                  else ([ ($path_hits | if length > 0 then "sensitive paths: " + (.[0:5] | join(", ")) else empty end),

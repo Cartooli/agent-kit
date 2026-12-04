@@ -44,6 +44,8 @@ t held "sensitive: secrets dir"                    "$GOOD" '[{"filename":"config
 t held "deletes data: DELETE FROM added"           "$GOOD" '[{"filename":"scripts/cleanup.ts","status":"modified","patch":"@@ -1 +1 @@\n+await db.execute(\"DELETE FROM users WHERE x\")"}]'
 t held "deletes data: deleteMany added"            "$GOOD" '[{"filename":"src/jobs/purge.ts","status":"added","patch":"+await prisma.user.deleteMany({})"}]'
 t pass "removed DELETE FROM line is not a delete"  "$GOOD" '[{"filename":"scripts/cleanup.ts","status":"modified","patch":"-DELETE FROM users"}]'
+t pass "delete text in docs is not a delete"      "$GOOD" '[{"filename":"docs/runbook.md","status":"modified","patch":"+Never run DELETE FROM users by hand."}]'
+t pass "deleteMany in test teardown is not a delete" "$GOOD" '[{"filename":"src/users.test.ts","status":"modified","patch":"+afterEach(() => prisma.user.deleteMany())"}]'
 t pass "word inside a name is not sensitive"       "$GOOD" '[{"filename":"src/authorize-ui-copy.md","status":"modified"}]'
 t error\(3\) "bad files JSON"                      "$GOOD" 'not json'
 
