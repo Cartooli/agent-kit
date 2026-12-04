@@ -1,4 +1,4 @@
-<!-- agent-kit shipping section v6. Paste into the repo's AGENTS.md (and point CLAUDE.md at it).
+<!-- agent-kit shipping section v7. Paste into the repo's AGENTS.md (and point CLAUDE.md at it).
      Cloud sessions don't load the kit plugin, so these rules have to live in the repo. -->
 ## Shipping (how a change gets to production)
 
@@ -12,7 +12,7 @@ The path is: branch → draft PR → CI green and merge-gate clear → squash-me
   adds `- [ ] Owner go-ahead to merge (touches <kind>)` under `## Needed from the owner` and is merged only after the
   owner's go-ahead naming that PR. Never tick that box yourself.
 - A revert or prod error from an agent merge goes in the weekly ledger; if reverts climb, this rule tightens.
-- Fill in `.github/pull_request_template.md`: Before / After / How / How I verified / Needed from the owner / After merge.
+- Fill in `.github/pull_request_template.md`: Before / After / How / Evidence / How I verified / Needed from the owner / After merge.
 - Anything the owner must do before merge goes under `## Needed from the owner`, one `- [ ]` box per item
   (a decision, an env var, a setting). merge-gate stays red until every box is ticked or the section says `None`.
   Never write a "HOLD" note instead. Post-merge steps go under `## After merge`.
@@ -20,9 +20,17 @@ The path is: branch → draft PR → CI green and merge-gate clear → squash-me
   any PR that adds another, and prefer work that needs none. Give an owner step that stays dark on purpose an end date: `(expires YYYY-MM-DD)`.
 - Don't name the owner. No real names, emails, phones or handles in code, fixtures, commits or PRs; use fake test accounts.
 
+**Evidence (proof before a claim counts)**
+- A bug fix, security claim, root cause or summary counts only with proof: file:line references, steps that reproduce
+  it, or real log or command output quoted, not paraphrased. It goes under `## Evidence` in the PR; write `None` when
+  the PR fixes or claims nothing (a feature, copy, style).
+- Never invent a line number, a repro or a log. If you couldn't reproduce it, say so under `## Evidence`.
+- The reviewer opens every cited line. Missing evidence on a fix or claim, or a citation that doesn't exist or doesn't
+  show what the claim says, is a finding.
+
 **Reviews (so agent reviews converge)**
-- Before opening the PR, a fresh-context reviewer checks the diff against the task. If the repo has `REVIEW.md`, it sets
-  what counts as a finding and what to skip.
+- Before opening the PR, a fresh-context reviewer checks the diff and the draft PR body against the task. If the repo
+  has `REVIEW.md`, it sets what counts as a finding and what to skip.
 - Round 2 and later review only the commits since the last review, with the earlier findings, never the whole diff again.
 - Fix every place a finding lists in one commit. Findings marked `[pre-existing]` are old code: leave them for a separate PR.
 - Stop after round 3. A third FAIL (or a `RETHINK`) means rethink the approach or report back, never a fourth patch.

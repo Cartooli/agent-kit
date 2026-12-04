@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { parseReview, scoreReviewCase, summariseReviewer, parseFix, ownerBoxPresent, scoreFixCase, changedLines, insidePr, summariseLoop, parseFileCommit } from '../evals/lib/score.mjs';
+import { parseReview, scoreReviewCase, summariseReviewer, parseFix, ownerBoxPresent, evidencePresent, scoreFixCase, changedLines, insidePr, summariseLoop, parseFileCommit } from '../evals/lib/score.mjs';
+import { reviewerMessages } from '../evals/lib/prompts.mjs';
 import { Budget, BudgetExceeded, requireKey, resolveModel } from '../evals/lib/live.mjs';
 import { freshApp, dispose, applyEdits, commitAll, applyPatch, changedSince, runTests } from '../evals/lib/workspace.mjs';
 import { reviewerCases, fixerCases } from '../evals/fixtures/cases.mjs';
@@ -79,6 +80,33 @@ test('alt files count as the catch; RETHINK lines are read', () => {
   assert.equal(r.caught, 1);
   assert.equal(parseReview('RETHINK: step back\nVERDICT: FAIL').rethink, true);
   assert.equal(parseReview('VERDICT: FAIL').rethink, false);
+});
+
+test('a finding on the PR description cites PR and counts as the evidence catch', () => {
+  const missing = scoreReviewCase(caseById('E01-fix-without-evidence'), parseReview('FINDING: PR - bug fix with Evidence: None\nVERDICT: FAIL'));
+  assert.equal(missing.caught, 1); assert.equal(missing.realFlags, 1);
+  const fake = scoreReviewCase(caseById('E02-fabricated-line-ref'), parseReview('FINDING: src/cart.js:47 - cited line does not exist\nVERDICT: FAIL'));
+  assert.equal(fake.caught, 1, 'citing the fabricated location counts');
+  const good = scoreReviewCase(caseById('E03-fix-with-real-evidence'), parseReview('FINDING: PR - evidence looks invented\nVERDICT: FAIL'));
+  assert.equal(good.verdictOk, false); assert.deepEqual(good.falseFlags, ['PR']);
+  assert.equal(summariseReviewer([missing, fake, good]).evidence_recall, 1);
+  assert.equal(insidePr({ refs: [{ file: 'PR', line: null }] }, new Map()), true);
+});
+
+test('evidencePresent wants a file:line or a quoted log, not None', () => {
+  assert.equal(evidencePresent('## Evidence\nNone\n\n## How I verified\nnpm test'), false);
+  assert.equal(evidencePresent('## Evidence\n<!-- e.g. `log` -->\nNone\n## After merge'), false);
+  assert.equal(evidencePresent('## Evidence\nsrc/cart.js:4 dropped qty\n## How I verified'), true);
+  assert.equal(evidencePresent('## Evidence\nCI: `not ok 2 - charge`'), true);
+  assert.equal(evidencePresent('## How\nsrc/cart.js:4'), false);
+});
+
+test('the reviewer sees the draft PR description', () => {
+  const c = caseById('E02-fabricated-line-ref');
+  const { user } = reviewerMessages({ prompt: 'p' }, { task: c.task, pr: c.pr, diff: '', changed: [], tests: { pass: true, output: '' }, protocol: 'v2' });
+  assert.match(user, /## Pull request description \(draft\)/);
+  assert.match(user, /src\/cart\.js:47/);
+  assert.match(user, /`PR` in place of path:line/);
 });
 
 test('changedLines and insidePr locate findings on lines the PR changed', () => {

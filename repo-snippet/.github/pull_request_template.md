@@ -7,6 +7,12 @@
 ## How
 <!-- One short paragraph: the approach, and anything a reviewer should look at first. -->
 
+## Evidence
+<!-- For a bug fix, security claim, root cause or summary: file:line references, steps that reproduce it,
+     or real log/command output quoted (not paraphrased). The reviewer opens every cited line.
+     Write None when this PR fixes or claims nothing (a feature, copy, style). Never invent a citation. -->
+None
+
 ## How I verified
 <!-- Commands run with the last lines of real output (lint, typecheck, test, build),
      the preview URL and what you clicked there. List anything you could not verify, and why. -->

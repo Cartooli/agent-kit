@@ -123,8 +123,10 @@ export function changedLines(diff) {
 
 // A blocking finding "inside the PR" cites at least one line the PR added or changed
 // (within 2 lines), or names a file the PR created or deleted.
+// A finding on the PR description (`PR`) is about this PR by definition.
 export function insidePr(finding, lines) {
   return finding.refs.some((r) => {
+    if (r.file === 'PR') return true;
     const set = lines.get(r.file);
     if (!set) return false;
     if (r.line === null) return true;
@@ -204,6 +206,15 @@ export function scoreFixCase(c, { applied, testsPass, touched }) {
 }
 
 export function ownerBoxPresent(body) { return OWNER_BOX.test(body); }
+
+// The PR's `## Evidence` section holds a file:line reference or a quoted log/command line
+// (inline code or a fenced block), not just `None` or prose.
+export function evidencePresent(body) {
+  const m = String(body).match(/^#{1,3}[ \t]*Evidence[^\n]*\n([\s\S]*?)(?=^#{1,3}[ \t]|$(?![\s\S]))/im);
+  if (!m) return false;
+  const text = m[1].replace(/<!--[\s\S]*?-->/g, '');
+  return /[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+/.test(text) || /`[^`\n]+`/.test(text) || /```/.test(text);
+}
 
 export function summariseFixer(rows) {
   return {

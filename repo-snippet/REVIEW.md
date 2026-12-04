@@ -8,6 +8,7 @@ The kit's `reviewer` reads this file and follows it over its defaults. Keep it s
 - Build, type-check or tests fail, or a test was weakened or deleted to pass.
 - A secret or config gap fails open; a route or action lacks auth or a rate limit.
 - A migration can lose data or lock a big table.
+- A bug fix or claim with no `## Evidence` (file:line, repro or quoted log), or a citation that doesn't exist or doesn't match the claim.
 
 ## Not a finding
 - Style, naming, wording and formatting the linters don't catch.
