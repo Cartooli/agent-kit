@@ -2,21 +2,21 @@
   "schema": "merge-breaker/1",
   "state": "open",
   "since": "2026-10-21T12:00:00Z",
-  "reason": "2 of 774 auto-merged PRs reverted this week (0.3%), under the trip point of 3 reverts and 1%",
-  "updatedAt": "2026-12-02T12:00:00Z",
+  "reason": "0 of 589 auto-merged PRs reverted this week (0%), under the trip point of 3 reverts and 1%",
+  "updatedAt": "2026-12-04T13:12:10Z",
   "window": {
-    "from": "2026-11-25T12:00:00.000Z",
-    "to": "2026-12-02T12:00:00.000Z"
+    "from": "2026-11-27T13:12:10.412Z",
+    "to": "2026-12-04T13:12:10.412Z"
   },
   "thisWeek": {
-    "auto": 774,
-    "autoReverted": 2,
-    "rate": 0.3
-  },
-  "weekBefore": {
-    "auto": 740,
+    "auto": 589,
     "autoReverted": 0,
     "rate": 0
+  },
+  "weekBefore": {
+    "auto": 759,
+    "autoReverted": 2,
+    "rate": 0.3
   },
   "rule": {
     "tripRate": 1,
@@ -59,6 +59,13 @@
       "auto": 774,
       "autoReverted": 2,
       "rate": 0.3,
+      "state": "open"
+    },
+    {
+      "to": "2026-12-04T13:12:10.412Z",
+      "auto": 589,
+      "autoReverted": 0,
+      "rate": 0,
       "state": "open"
     }
   ]
