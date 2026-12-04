@@ -26,6 +26,8 @@ check "kernel.md has the owner WIP rule"       grep -q '^- Owner WIP limit: .*ow
 check "SHIPPING.md has the owner WIP rule"     grep -q '^- Owner WIP limit: .*owner-wip' "$S"
 check "kernel.md has the review-round rule"     grep -q '^- Review rounds: .*Stop after round 3' "$K"
 check "SHIPPING.md has the review-round rules"  grep -q 'Stop after round 3' "$S"
+check "kernel.md has the owner merge-record rule" grep -q '^- Merge records: .*Claude Code threads included.*`merged by the owner`' "$K"
+check "kernel.md merge-record rule is one line" test "$(grep -c '^- Merge records:' "$K")" -eq 1
 check "reviewer marks old code pre-existing"    grep -q 'pre-existing' "$R/plugins/kernel/agents/reviewer.md"
 
 # Evidence rule in every place agents read it, and in the PR template the reviewer checks.
