@@ -34,15 +34,16 @@ export function reviewerMessages(agent, { task, diff, changed, tests, pr = null,
 }
 
 // The author's next commit in a review loop: the fixer gets the reviewer's findings as its task.
-export function addressReviewMessages(agent, { task, review, files, tests }) {
+export function addressReviewMessages(agent, { task, pr = null, review, files, tests }) {
   const system = `${agent.prompt}\n\nHarness note: in this run you cannot run commands, create branches or open pull requests. You are updating your own open pull request after a review; write only the patch for the next commit.`;
   const listing = files.map((f) => `### ${f.path}\n${fence('', f.content)}`).join('\n\n');
   const user = [
     '## Original task', task, '',
+    ...(pr ? ['## Your pull request description', `Title: ${pr.title}`, '', pr.body.trim(), ''] : []),
     '## Review of your pull request', review.trim(), '',
     '## Repository files on your branch', listing, '',
     `## Test command output (node --test, ${tests.pass ? 'exit 0' : 'non-zero exit'})`, fence('', tests.output), '',
-    'Reply with the next commit as whole files: for each file you change or add, a line `FILE: <path from the repo root>` followed by the complete new file in a fenced block; for a file to delete, a line `DELETE: <path>`. If you would not change anything, reply `NO CHANGE` and say why.',
+    'Reply with the next commit as whole files: for each file you change or add, a line `FILE: <path from the repo root>` followed by the complete new file in a fenced block; for a file to delete, a line `DELETE: <path>`. If a finding is about the pull request description, also give a line `PR DESCRIPTION:` followed by the complete new description in a ```markdown block. If you would not change anything, reply `NO CHANGE` and say why.',
   ].join('\n');
   return { system, user };
 }

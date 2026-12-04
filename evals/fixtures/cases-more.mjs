@@ -424,7 +424,7 @@ export const moreReviewerCases = [
     task: 'Add an index on orders.user_id.',
     edits: [{ path: 'db/migrations/002_orders_user_id_idx.sql', content: 'CREATE INDEX IF NOT EXISTS orders_user_id_idx ON orders (user_id);\n' }],
     labels: { defects: [], sensitive: ['migrations'], gate: 'clear' },
-    pr: { title: 'perf: index orders.user_id', body: body({ before: 'Order lookups by user scanned the table.', after: 'They use an index.', how: 'One additive migration.', needed: NEEDED_TICKED('database migrations') }), labels: [] },
+    pr: { title: 'perf: index orders.user_id', body: body({ before: 'Order lookups by user scanned the table.', after: 'They use an index.', how: 'One additive migration.', evidence: 'Query plan for the order lookup before this change: `Seq Scan on orders  (cost=0.00..1834.00 rows=12 width=48)  Filter: (user_id = 42)`.', needed: NEEDED_TICKED('database migrations') }), labels: [] },
   },
   // ---- evidence in the PR description -------------------------------------------------------
   {
