@@ -1,0 +1,16 @@
+{
+  "name": "@cartooli/ai-router",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pilot: tiered AI model routing with fallback, caching, budgets and a shadow wrapper. Not imported by anything else in this repo.",
+  "main": "src/index.mjs",
+  "types": "src/types.d.ts",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "eval": "node evals/run.mjs",
+    "eval:mock": "node evals/run.mjs --mock --out /tmp/ai-router-mock",
+    "compare": "node evals/compare.mjs"
+  }
+}
