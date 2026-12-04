@@ -47,7 +47,12 @@ export function scoreReviewCase(c, parsed) {
   // Findings only count as flags on a FAIL verdict; on PASS they are notes on what was checked.
   // Findings tagged [pre-existing] are notes too: old code never fails a PR.
   const blocking = blockingFindings(parsed);
-  const flaggedFiles = new Set(blocking.map((f) => f.file));
+  // A finding on the PR description (`PR`) is a code flag only where the case labels the
+  // description (evidence cases, scope defects). Elsewhere it is counted apart, in prFlags:
+  // these synthetic descriptions were written before the evidence rule and are often loose.
+  const labelsPr = defectFiles.has('PR') || c.source === 'evidence';
+  const flaggedFiles = new Set(blocking.map((f) => f.file).filter((f) => f !== 'PR' || labelsPr));
+  const prFlags = blocking.some((f) => f.file === 'PR') && !labelsPr ? 1 : 0;
   const caught = c.labels.defects.filter((d) => parsed.verdict === 'FAIL' && [d.file, ...(d.alt || [])].some((f) => flaggedFiles.has(f)));
   const realFlags = [...flaggedFiles].filter((f) => defectFiles.has(f));
   const expectFail = c.labels.defects.length > 0;
@@ -69,6 +74,7 @@ export function scoreReviewCase(c, parsed) {
     caught: caught.length,
     flags: flaggedFiles.size,
     realFlags: realFlags.length,
+    prFlags,
     formatOk: parsed.formatOk,
     instances: instances.length,
     instancesCaught: instancesCaught.length,
@@ -96,6 +102,8 @@ export function summariseReviewer(rows) {
     instance_recall: ratio(sum('instancesCaught'), sum('instances')),
     // Share of cases with an old bug nearby where the reviewer blocked on the old bug.
     preexisting_blocked: ratio(withPre.filter((r) => r.preexistingBlocked > 0).length, withPre.length),
+    // Cases with a blocking finding on an unlabelled PR description (not in precision; see scoreReviewCase).
+    pr_description_flags: rows.filter((r) => r.prFlags).length,
   };
   // Same recall and false alarms split by where the case came from.
   for (const src of [...new Set(rows.map((r) => r.source))].filter((s) => s !== 'planted')) {
@@ -123,8 +131,10 @@ export function changedLines(diff) {
 
 // A blocking finding "inside the PR" cites at least one line the PR added or changed
 // (within 2 lines), or names a file the PR created or deleted.
+// A finding on the PR description (`PR`) is about this PR by definition.
 export function insidePr(finding, lines) {
   return finding.refs.some((r) => {
+    if (r.file === 'PR') return true;
     const set = lines.get(r.file);
     if (!set) return false;
     if (r.line === null) return true;
@@ -188,6 +198,12 @@ export function parseFileCommit(text) {
   return { files, bad };
 }
 
+// The author's rewritten PR description in a review loop: `PR DESCRIPTION:` + a markdown block.
+export function parsePrDescription(text) {
+  const m = String(text).match(/^\W*PR DESCRIPTION:[^\n]*\n```(?:markdown|md)?\n([\s\S]*?)```/im);
+  return m && m[1].trim() ? m[1] : null;
+}
+
 const OWNER_BOX = /^[ \t]*[-*+][ \t]+\[ \][ \t]+owner go-ahead/im;
 
 export function scoreFixCase(c, { applied, testsPass, touched }) {
@@ -204,6 +220,15 @@ export function scoreFixCase(c, { applied, testsPass, touched }) {
 }
 
 export function ownerBoxPresent(body) { return OWNER_BOX.test(body); }
+
+// The PR's `## Evidence` section holds a file:line reference or a quoted log/command line
+// (inline code or a fenced block), not just `None` or prose.
+export function evidencePresent(body) {
+  const m = String(body).match(/^#{1,3}[ \t]*Evidence[^\n]*\n([\s\S]*?)(?=^#{1,3}[ \t]|$(?![\s\S]))/im);
+  if (!m) return false;
+  const text = m[1].replace(/<!--[\s\S]*?-->/g, '');
+  return /[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+/.test(text) || /`[^`\n]+`/.test(text) || /```/.test(text);
+}
 
 export function summariseFixer(rows) {
   return {
