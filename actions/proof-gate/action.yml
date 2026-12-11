@@ -1,0 +1,34 @@
+name: proof-gate
+description: >-
+  Holds an agent PR from merge until CI is green, it has no merge conflicts, its body has a
+  ```proof block (claim, ran, input, observed) for each claim, and it touches no sensitive path
+  or data delete. On hold it labels the PR `held` and keeps one comment with each observed value
+  and the JSON proof. Capped at 5 rounds or 2 with no improvement; only the owner overrides, by
+  naming the PR. Fails closed if it can't read the PR or decide. Logic in proof.sh
+  (tested by tests/test_proof_gate.sh).
+inputs:
+  github-token:
+    description: Token with pull-requests:write and issues:write (label and comment) on the calling repo.
+    required: false
+    default: ${{ github.token }}
+  needs:
+    description: '`toJSON(needs)` from the calling job, which must `needs:` every CI job and run with `if: always()`.'
+    required: true
+  held-label:
+    description: Label set while the PR is held.
+    required: false
+    default: held
+runs:
+  using: composite
+  steps:
+    - name: Decide and record proof
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        CI_NEEDS: ${{ inputs.needs }}
+        HELD_LABEL: ${{ inputs.held-label }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        GATE_REF: ${{ github.action_ref }}
+      run: bash "${{ github.action_path }}/run.sh"

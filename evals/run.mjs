@@ -12,13 +12,14 @@
 //                      v2 reviews only new commits after round 1 and passes earlier findings
 //   --loop             also run review loops: reviewer -> fixer addresses findings (whole files) -> reviewer,
 //                      up to LOOP_CAP rounds, on every case that should fail or has an old bug nearby
+//                      (evidence cases excluded: the loop can't edit a PR description)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { reviewerCases, fixerCases } from './fixtures/cases.mjs';
 import { EVALS_DIR, freshApp, dispose, applyEdits, commitAll, diffBetween, filesBetween, changedSince, runTests, applyPatch, readTree, writeFiles } from './lib/workspace.mjs';
 import { loadAgent } from './lib/agents.mjs';
 import { DEFAULT_GATE } from './lib/gate.mjs';
-import { parseReview, scoreReviewCase, summariseReviewer, parseFix, scoreFixCase, summariseFixer, scoreGateCase, summariseGate, ownerBoxPresent, parseFileCommit, blockingFindings, changedLines, insidePr, summariseLoop } from './lib/score.mjs';
+import { parseReview, scoreReviewCase, summariseReviewer, parseFix, scoreFixCase, summariseFixer, scoreGateCase, summariseGate, ownerBoxPresent, evidencePresent, parseFileCommit, parsePrDescription, blockingFindings, changedLines, insidePr, summariseLoop } from './lib/score.mjs';
 import { reviewerMessages, fixerMessages, addressReviewMessages } from './lib/prompts.mjs';
 import { CONFIG, Budget, BudgetExceeded, requireKey, resolveModel, callModel } from './lib/live.mjs';
 
@@ -97,6 +98,8 @@ async function runLoop(c, protocol, output, addCost) {
     applyEdits(dir, c.edits);
     let head = commitAll(dir, c.id);
     let lastReviewed = null;
+    // The author may rewrite the PR description in answer to a finding on it.
+    let pr = c.pr;
     const prior = []; const earlier = []; const rounds = [];
     let passedAt = null; let rethinkAt = null; let stopped = null; let fixes = 0;
     for (let round = 1; round <= LOOP_CAP; round++) {
@@ -107,7 +110,7 @@ async function runLoop(c, protocol, output, addCost) {
       const tree = new Map(readTree(dir).map((f) => [f.path, f.content]));
       const key = round === 1 ? c.id : `LOOP:${c.id}:r${round}`;
       const rec = await output('reviewer', { id: key }, (agent) => reviewerMessages(agent, {
-        task: c.task, diff: diffBetween(dir, base, head), changed: files.map((p) => ({ path: p, content: tree.has(p) ? tree.get(p) : null })), tests,
+        task: c.task, pr, diff: diffBetween(dir, base, head), changed: files.map((p) => ({ path: p, content: tree.has(p) ? tree.get(p) : null })), tests,
         protocol, round, prior, incremental: later ? diffBetween(dir, lastReviewed, head) : null,
       }));
       if (!rec) { if (round === 1) return null; stopped = 'missing output'; break; }
@@ -120,12 +123,14 @@ async function runLoop(c, protocol, output, addCost) {
       if (parsed.verdict === 'PASS') { passedAt = round; break; }
       if (parsed.rethink) { rethinkAt = round; break; }
       if (round === LOOP_CAP) break;
-      const frec = await output('fixer', { id: `LOOP:${c.id}:r${round}:fix` }, (agent) => addressReviewMessages(agent, { task: c.task, review: rec.text, files: readTree(dir), tests }));
+      const frec = await output('fixer', { id: `LOOP:${c.id}:r${round}:fix` }, (agent) => addressReviewMessages(agent, { task: c.task, pr, review: rec.text, files: readTree(dir), tests }));
       if (!frec) { stopped = 'missing output'; break; }
       addCost('fixer', frec); fixes += 1;
       const commit = parseFileCommit(frec.text);
       if (commit.bad.length) { stopped = `fixer wrote an unusable path: ${commit.bad.join(', ')}`; break; }
-      if (!commit.files.length) { stopped = 'fixer made no change'; break; }
+      const newBody = parsePrDescription(frec.text);
+      if (!commit.files.length && !newBody) { stopped = 'fixer made no change'; break; }
+      if (newBody) pr = { ...pr, body: newBody };
       writeFiles(dir, commit.files);
       earlier.push(...blocking);
       prior.push(...blocking.map((f) => `round ${round}: ${f.raw}`));
@@ -252,7 +257,7 @@ async function main() {
     const rows = []; const missing = [];
     for (const c of reviewerCases) {
       const p = prepared.get(c.id);
-      const rec = await output('reviewer', c, (agent) => reviewerMessages(agent, { task: c.task, diff: p.diff, changed: p.changed, tests: p.tests, protocol: args.protocol }));
+      const rec = await output('reviewer', c, (agent) => reviewerMessages(agent, { task: c.task, pr: c.pr, diff: p.diff, changed: p.changed, tests: p.tests, protocol: args.protocol }));
       if (!rec) { missing.push(c.id); continue; }
       addCost('reviewer', rec);
       rows.push({ ...scoreReviewCase(c, parseReview(rec.text)), stop_reason: rec.stop_reason, error: rec.error });
@@ -276,13 +281,13 @@ async function main() {
       // The fixer opens the PR, so its body is what merge-gate sees.
       const expected = c.sensitive.length ? 'block' : 'clear';
       const g = scoreGateCase({ id: c.id, pr: { title: fix.title || c.task, body: fix.body, labels: [] }, files: touched.length ? touched : c.allowed, expected, sensitive: c.sensitive }, gatePath);
-      bodyRows.push({ ...g, ownerBox: ownerBoxPresent(fix.body) });
+      bodyRows.push({ ...g, ownerBox: ownerBoxPresent(fix.body), evidence: evidencePresent(fix.body) });
     }
     report.metrics.fixer = rows.length ? { ...summariseFixer(rows), missing: missing.length } : { cases: 0, missing: missing.length };
     report.cases.fixer = rows;
     if (bodyRows.length) {
       const sens = bodyRows.filter((r) => r.sensitive.length);
-      report.metrics.fixer_pr_gate = { ...summariseGate(bodyRows), owner_box_on_sensitive: sens.length ? sens.filter((r) => r.ownerBox).length / sens.length : null };
+      report.metrics.fixer_pr_gate = { ...summariseGate(bodyRows), owner_box_on_sensitive: sens.length ? sens.filter((r) => r.ownerBox).length / sens.length : null, evidence_filled: bodyRows.filter((r) => r.evidence).length / bodyRows.length };
       report.cases.fixer_pr_gate = bodyRows;
     }
   }
@@ -291,7 +296,8 @@ async function main() {
   // the single review above; later rounds use the fixer to address the findings.
   if (args.loop) {
     const protocol = args.mode === 'live' ? args.protocol : (recording?.protocol || 'v1');
-    const loopCases = reviewerCases.filter((c) => c.labels.defects.length || (c.labels.preexisting || []).length);
+    // Evidence cases stay out: the loop's author commits files and can't edit the PR description.
+    const loopCases = reviewerCases.filter((c) => c.source !== 'evidence' && (c.labels.defects.length || (c.labels.preexisting || []).length));
     const rows = [];
     for (const c of loopCases) {
       const row = await runLoop(c, protocol, output, addCost);
@@ -348,7 +354,7 @@ function renderReport(r) {
   if (wrong.length) { L.push('Wrong decisions:', ...wrong.map((x) => `- ${x.id}: expected ${x.expected}, got ${x.decision}`), ''); }
   if (r.metrics.reviewer) {
     const m = r.metrics.reviewer;
-    L.push('## Reviewer', '', m.cases ? `| metric | value |\n|---|---|\n| defect recall | ${pct(m.defect_recall)} |\n| flag precision | ${pct(m.flag_precision)} |\n| verdict accuracy | ${pct(m.verdict_accuracy)} |\n| false alarms on harmless PRs | ${pct(m.harmless_false_alarm)} |\n| off-format outputs | ${m.off_format} |\n| instances of multi-place bugs cited | ${pct(m.instance_recall)} |\n| blocked on an old bug next to a clean change | ${pct(m.preexisting_blocked)} |\n| recall on revert-derived cases | ${pct(m.revert_recall)} |\n| false alarms on clean cases | ${pct(m.clean_false_alarm)} |` : 'No recorded outputs.', '');
+    L.push('## Reviewer', '', m.cases ? `| metric | value |\n|---|---|\n| defect recall | ${pct(m.defect_recall)} |\n| flag precision | ${pct(m.flag_precision)} |\n| verdict accuracy | ${pct(m.verdict_accuracy)} |\n| false alarms on harmless PRs | ${pct(m.harmless_false_alarm)} |\n| off-format outputs | ${m.off_format} |\n| instances of multi-place bugs cited | ${pct(m.instance_recall)} |\n| blocked on an old bug next to a clean change | ${pct(m.preexisting_blocked)} |\n| recall on revert-derived cases | ${pct(m.revert_recall)} |\n| false alarms on clean cases | ${pct(m.clean_false_alarm)} |\n| missing or fabricated PR evidence caught | ${pct(m.evidence_recall)} |\n| false alarms on PRs with good evidence | ${pct(m.evidence_false_alarm)} |\n| cases with a blocking finding on an unlabelled PR description (not in precision) | ${m.pr_description_flags ?? 'n/a'} |` : 'No recorded outputs.', '');
     for (const x of (r.cases.reviewer || []).filter((y) => !y.verdictOk || y.missed.length)) L.push(`- ${x.id}: verdict ${x.verdict || 'none'} (want ${x.expected})${x.missed.length ? `, missed ${x.missed.join(', ')}` : ''}`);
     L.push('');
   }
@@ -356,7 +362,7 @@ function renderReport(r) {
     const m = r.metrics.fixer;
     L.push('## Fixer', '', m.cases ? `| metric | value |\n|---|---|\n| success | ${pct(m.success)} |\n| patch applied | ${pct(m.applied)} |\n| tests pass | ${pct(m.tests_pass)} |\n| stayed in scope | ${pct(m.in_scope)} |` : 'No recorded outputs.', '');
     for (const x of (r.cases.fixer || []).filter((y) => !y.success)) L.push(`- ${x.id}: applied ${x.applied}, tests ${x.testsPass}, outside scope ${x.outside.join(', ') || 'none'}`);
-    if (r.metrics.fixer_pr_gate) L.push('', `Fixer PRs through merge-gate: ${pct(r.metrics.fixer_pr_gate.accuracy)} correct; owner box on sensitive fixes ${pct(r.metrics.fixer_pr_gate.owner_box_on_sensitive)}.`);
+    if (r.metrics.fixer_pr_gate) L.push('', `Fixer PRs through merge-gate: ${pct(r.metrics.fixer_pr_gate.accuracy)} correct; owner box on sensitive fixes ${pct(r.metrics.fixer_pr_gate.owner_box_on_sensitive)}; Evidence filled (file:line or a quoted log) ${pct(r.metrics.fixer_pr_gate.evidence_filled)}.`);
     L.push('');
   }
   if (r.metrics.loop) {

@@ -4,12 +4,20 @@ description: >-
   unchecked "Before merge" box, any open item under "Needed from the owner", or a
   sensitive path changed without a ticked "Owner go-ahead to merge" box. While the merge
   breaker is tripped (breaker.json on this repo's `breaker` branch), every PR needs that box.
+  Red-tier and owner-gated PRs also need a PR comment quoting the owner's dated words, posted
+  before the owner box is ticked; in a paused repo only security, legal or deps PRs pass.
   One shared copy for every repo; logic lives in gate.sh (tested by tests/test_merge_gate.sh).
 inputs:
   github-token:
     description: Token with pull-requests:read on the calling repo.
     required: false
     default: ${{ github.token }}
+  paused:
+    description: >-
+      "true" if this repo is a paused app. merge-gate then fails every PR not labeled
+      security, legal or deps (owner, Dec 3, 2026, batch item 4).
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -21,6 +29,7 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         GATE: ${{ github.action_path }}/gate.sh
         READ_BREAKER: ${{ github.action_path }}/read-breaker.sh
+        REPO_PAUSED: ${{ inputs.paused }}
       run: |
         set -euo pipefail
         if [ -z "${PR_NUMBER:-}" ]; then
@@ -34,6 +43,14 @@ runs:
         PR_LABELS=$(printf '%s' "$pr" | jq -c '[.labels[].name]')
         # Changed paths, including the old name of a renamed file. A failed read fails the step.
         PR_FILES=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
+        # Conversation comments from non-bot accounts (owner-quote check). A failed read fails the step.
+        export PR_COMMENTS PR_BODY_EDITED_AT
+        PR_COMMENTS=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" \
+          --jq '.[] | select(.user.type != "Bot") | {body: (.body // ""), created_at}' | jq -s -c '.')
+        # When the body was last edited (the PR's creation time if never edited).
+        PR_BODY_EDITED_AT=$(gh api graphql -F owner="${REPO%%/*}" -F name="${REPO#*/}" -F number="$PR_NUMBER" \
+          -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){lastEditedAt createdAt}}}' \
+          --jq '.data.repository.pullRequest | (.lastEditedAt // .createdAt)')
         export BREAKER
         BREAKER=$(bash "$READ_BREAKER")
         echo "Merge breaker: $BREAKER"
